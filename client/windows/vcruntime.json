@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "name": "vcruntime140.dll",
+  "version": "14.44.35211.0",
+  "source": "VS 2022 安装源（17.14 渠道）里的 Microsoft.VC.14.44.17.14.CRT.Redist.<X64|ARM64>.base 包，和 VS 2022 生成工具装出来的 VC\\Redist\\MSVC\\14.44.35112\\<x64|arm64>\\Microsoft.VC143.CRT\\vcruntime140.dll 是同一个文件，Authenticode 签名有效（Microsoft）",
+  "archives": {
+    "amd64": {
+      "url": "https://download.visualstudio.microsoft.com/download/pr/45d3b8dd-bced-4b37-9974-142f748d710c/4aaf54db0bfc9435f7c3660e1a00237a4b556042bfeea64bde44c2e0194e6ee5/Microsoft.VC.14.44.17.14.CRT.Redist.X64.base.vsix",
+      "sha256": "4aaf54db0bfc9435f7c3660e1a00237a4b556042bfeea64bde44c2e0194e6ee5",
+      "member": "Contents/VC/Redist/MSVC/14.44.35112/x64/Microsoft.VC143.CRT/vcruntime140.dll"
+    },
+    "arm64": {
+      "url": "https://download.visualstudio.microsoft.com/download/pr/45d3b8dd-bced-4b37-9974-142f748d710c/fc8f37250188509818258582758a3b704810c77b6d25845486d583ea99d9aa1f/Microsoft.VC.14.44.17.14.CRT.Redist.ARM64.base.vsix",
+      "sha256": "fc8f37250188509818258582758a3b704810c77b6d25845486d583ea99d9aa1f",
+      "member": "Contents/VC/Redist/MSVC/14.44.35112/arm64/Microsoft.VC143.CRT/vcruntime140.dll"
+    }
+  },
+  "binary_sha256": {
+    "amd64": [
+      "d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066"
+    ],
+    "arm64": [
+      "d8a8513921544569837e400d37cc71302819967ae6defa932266a7ecb41dbaf9"
+    ]
+  }
+}

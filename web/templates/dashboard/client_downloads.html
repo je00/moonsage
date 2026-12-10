@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}下载客户端 · moonsage{% endblock %}
+
+{% block body %}
+<div class="app-shell">
+  {% include "dashboard/_navigation.html" %}
+  <main id="main-content" tabindex="-1" class="content detail-content">
+    <header class="page-header detail-header">
+      <div><a class="back-link" href="{% url 'network-nodes' %}">← 内网节点</a><p class="eyebrow">设备与访问控制</p><h1>下载客户端</h1><p class="muted">电脑装 MoonSage App；NAS、没有桌面的 Linux 装 MoonSage 客户端，在已连内网的电脑上下载，再用 scp 传到目标设备。安装包里没有任何秘密：钥匙在设备上生成，装好后到「批准新设备」批准。</p><p class="muted">拷到设备上以后，在安装包所在的目录里跑它下面那条命令：先拿这一页的 sha256 核文件，对上了才解包、安装（包里自带的 SHA256SUMS 只能查文件坏没坏，防不了整包被换）。装的时候会问订阅链接，别把它写在命令行上。</p></div>
+    </header>
+    {% include "dashboard/_messages.html" %}
+    {% if packages %}
+    <section class="inventory-panel" aria-labelledby="client-packages-title">
+      <h2 id="client-packages-title">客户端安装包</h2>
+      <ul class="resource-list">
+        {% for package in packages %}
+        <li data-client-package="{{ package.id }}" data-state="{{ package.state }}">
+          <div><strong>{{ package.label }}</strong><small>{{ package.platform }} · {{ package.version }} · {{ package.file_name }} · {{ package.size|filesizeformat }}</small><small>sha256 {{ package.sha256 }}</small>
+            {% if package.state == "ready" %}{% with command=package.commands.install|default:package.commands.check %}<div class="command-block" data-client-package-command><pre><code>{{ command }}</code></pre><button class="copy-button" type="button" data-copy-text="{{ command }}" aria-label="复制 {{ package.label }} 的{% if package.commands.install %}安装{% else %}核对{% endif %}命令">复制</button></div>{% endwith %}{% endif %}</div>
+          {% if package.state == "ready" %}<a class="action-button compact-button" href="{% url 'client-download' package.id %}" download>下载</a>
+          {% elif package.state == "mismatch" %}<span class="alert danger">VPS 上的文件和清单的 sha256 对不上，不发</span>
+          {% else %}<span class="muted">VPS 上还没有这个文件，再同步一次</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="privacy-note">每次下载都按包目录里的清单核一遍 sha256，对不上就不发。清单和包由 VPS 上的同步命令从 GitHub 发布页取来，取的时候已经核过一遍。</p>
+    </section>
+    {% else %}
+    <section class="empty-state" data-client-packages-empty><h2>还没有客户端安装包</h2><p class="muted">在 VPS 上以 root 跑下面这条命令，从 <a href="{{ client_releases_url }}" target="_blank" rel="noopener noreferrer">MoonSage 发布页 ↗</a> 取最新版的清单和安装包，核过 sha256 放进包目录；跑完刷新这一页。VPS 连不上 GitHub 时，也可以从发布页手动下 <code>client-packages.json</code> 和安装包放进包目录，再用 <code>SERVER_KIT_CLIENT_PACKAGE_SOURCE=offline</code> 跑同一条命令核对。</p>
+      <div class="command-block" data-sync-command><pre><code>{{ sync_command }}</code></pre><button class="copy-button" type="button" data-copy-text="{{ sync_command }}" aria-label="复制同步命令">复制</button></div></section>
+    {% endif %}
+    {% if app_packages %}
+    <section class="inventory-panel" aria-labelledby="app-packages-title">
+      <h2 id="app-packages-title">MoonSage App（电脑版）</h2>
+      <ul class="resource-list">
+        {% for package in app_packages %}
+        <li data-app-package="{{ package.id }}">
+          <div><strong>{{ package.label }}</strong><small>{{ package.platform }} · {{ package.version }} · {{ package.file_name }} · {{ package.size|filesizeformat }}</small><small>sha256 {{ package.sha256 }}</small></div>
+          <a class="action-button compact-button" href="{{ package.url }}" rel="noopener noreferrer">下载 ↗</a>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="privacy-note">App 安装包不经 VPS，链接指向{% if source.source == "mirror" %}镜像 {{ source.mirror }}{% else %} GitHub 发布页{% endif %}；sha256 来自 GitHub 上的清单，下好后可以照它核一遍。</p>
+    </section>
+    {% else %}
+    <section class="empty-state" data-app-packages-empty><h2>还没有 App 清单</h2><p class="muted">电脑版可以直接到 <a href="{{ app_releases_url }}" target="_blank" rel="noopener noreferrer">MoonSage App 发布页 ↗</a> 下载；在 VPS 上跑一次 <code>{{ sync_command }}</code>，这里就会列出各平台安装包的版本和 sha256。</p></section>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

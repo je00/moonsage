@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}按域名直通 · moonsage{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'tcp_split.css' %}">{% endblock %}
+
+{% block body %}
+<div class="app-shell">
+  {% include "dashboard/_navigation.html" %}
+  <main id="main-content" tabindex="-1" class="content detail-content tcp-split-page passthrough-page">
+    <header class="page-header detail-header">
+      <div><a class="back-link" href="{% url 'network-access' %}">← 内网访问</a><p class="eyebrow">内网访问 · 公网前门</p><h1>按域名直通</h1><p class="muted">让别的子域名经公网 443 直接到 AWG 上的某台机器：VPS 只看握手里的域名（SNI）就原样转过去，不解开 TLS，证书和内容都在那台机器上。新服务照下面的“接入说明”做好，在这里加一条、DNS 里加一条 CNAME 就能上线，不用改代码。</p></div>
+      <span class="stage-badge">{% if error %}状态未知{% elif frontdoor %}{{ entries|length }} 条{% else %}按域名直通{% endif %}</span>
+    </header>
+    {% include "dashboard/_messages.html" %}
+    {% if error %}
+    <div class="alert danger" role="alert">{{ error }}</div>
+    <section class="empty-state tcp-split-state">
+      <h2>无法加载当前状态</h2>
+      <p class="muted">读取失败不会改变任何配置，已有的直通照常工作。</p>
+      <a class="secondary-button" href="{% url 'network-passthrough' %}">重新加载</a>
+    </section>
+    {% elif frontdoor %}
+    {% if blocker %}<div class="alert {% if request.user.is_superuser %}warning{% else %}neutral{% endif %}" role="status">{{ blocker }}</div>{% endif %}
+    {% if nodes_error %}<div class="alert warning" role="status">{{ nodes_error }}</div>{% endif %}
+
+    <section class="inventory-panel airport-panel passthrough-list" aria-labelledby="passthrough-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">公网 443 · 前门 {{ config.fqdn }} · {{ entries|length }} / {{ limit }} 条</p><h2 id="passthrough-title">哪些域名直通到哪里</h2><p class="muted">列表里的域名原样转给后端，其余（包括前门自己的 {{ config.fqdn }}）照旧进前门网站。转过去时带 PROXY 头（v1），后端从它拿访客的真实地址；VPS 这层每个地址最多 128 个并发连接，登录限速、封地址在后端做。改表只重新加载 nginx，不重启，现有连接不断。</p></div>
+        <div class="tcp-split-refresh"><a class="secondary-button compact-button" href="{% url 'network-passthrough' %}">重新检测</a></div>
+      </div>
+      <div class="airport-list">
+        {% for item in entries %}
+        <article id="passthrough-{{ item.sni|slugify }}" class="airport-card tcp-split-rule is-{% if item.backend.tone == 'healthy' and item.dns.tone == 'healthy' %}healthy{% else %}{{ item.backend.tone }}{% endif %}" data-passthrough="{{ item.sni }}">
+          <div class="airport-card-head">
+            <div class="airport-identity">
+              <div class="airport-title"><strong>{{ item.sni }}</strong></div>
+              <p class="tcp-split-route">https://{{ item.sni }} → {% if item.node %}{{ item.node }}（{{ item.upstream }}）{% else %}{{ item.upstream }}{% endif %}</p>
+              <p>{% if item.dns.text %}{{ item.dns.text }}{% else %}DNS：没检测。{% endif %}</p>
+            </div>
+            <div class="airport-summary">
+              <span class="status-pill tcp-split-pill is-{{ item.backend.tone }}">{{ item.backend.label }}</span>
+              <span class="status-pill tcp-split-pill is-{{ item.dns.tone }}">{{ item.dns.label }}</span>
+            </div>
+          </div>
+          {% if can_change %}
+          <details class="airport-editor"{% if item.form.open %} open{% endif %}>
+            <summary>修改… <span class="exit-edit-summary">后端 · 删除</span></summary>
+            <div class="airport-editor-body">
+              <form class="proxy-resource-form tcp-split-form" method="post" action="{% url 'network-passthrough-preview' %}">
+                {% csrf_token %}<input type="hidden" name="passthrough_operation" value="update"><input type="hidden" name="revision" value="{{ frontdoor.revision }}"><input type="hidden" name="sni" value="{{ item.sni }}">
+                {% include "dashboard/_passthrough_target_fields.html" with form=item.form %}
+                <button class="action-button" type="submit">预览修改</button>
+              </form>
+              <details class="danger-zone"><summary>删除这条直通</summary><p class="privacy-note">删除后 {{ item.sni }} 的连接会落到前门网站（拿到的是 {{ config.fqdn }} 的证书），后端那台机器上的服务对外就断了。DNS 记录不会自动删。</p><form class="tcp-split-delete-form" method="post" action="{% url 'network-passthrough-preview' %}">{% csrf_token %}<input type="hidden" name="passthrough_operation" value="delete"><input type="hidden" name="revision" value="{{ frontdoor.revision }}"><input type="hidden" name="sni" value="{{ item.sni }}"><button class="copy-button danger-quiet" type="submit" aria-label="预览删除 {{ item.sni }}">预览删除</button></form></details>
+            </div>
+          </details>
+          {% endif %}
+        </article>
+        {% empty %}
+        <div class="empty-state tcp-split-empty">
+          <strong>还没有按域名直通</strong>
+          <p>没有直通时前门端口由网站直接接，和以前一模一样。{% if can_change %}在下方新增第一条；第一次加会装 nginx 的 stream 模块（和在跑的 nginx 同一版本），网站挪到本机 {{ site_port }}。{% endif %}</p>
+        </div>
+        {% endfor %}
+      </div>
+      {% if can_change %}
+      {% if at_limit %}
+      <p class="empty-state compact-empty">已达到 {{ limit }} 条上限，删除不用的直通后才能新增。</p>
+      {% else %}
+      <details id="passthrough-create" class="proxy-create-panel tcp-split-create"{% if add_form.open %} open{% endif %}>
+        <summary><span><strong>新增…</strong><small>已有 {{ entries|length }} / {{ limit }} 条 · 只重新加载 nginx，不重启</small></span><span aria-hidden="true">＋</span></summary>
+        <form class="proxy-resource-form tcp-split-form" method="post" action="{% url 'network-passthrough-preview' %}">
+          {% csrf_token %}<input type="hidden" name="passthrough_operation" value="add"><input type="hidden" name="revision" value="{{ frontdoor.revision }}">
+          {% with form=add_form %}
+          <label>域名<input name="sni" maxlength="253" value="{{ form.values.sni }}" placeholder="例如 hub.example.net" autocomplete="off" spellcheck="false" required{% if form.errors.sni %} aria-invalid="true"{% endif %}>{% if form.errors.sni %}<small class="form-error">{{ form.errors.sni }}</small>{% endif %}<small class="field-hint">访客浏览器里打的域名；不能是前门自己的 {{ config.fqdn }}，也不能是 Reality 认的域名。</small></label>
+          {% include "dashboard/_passthrough_target_fields.html" %}
+          {% endwith %}
+          <button class="action-button" type="submit">预览新增</button>
+        </form>
+      </details>
+      {% endif %}
+      {% endif %}
+    </section>
+
+    <section class="inventory-panel passthrough-guide" aria-labelledby="passthrough-guide-title">
+      <div class="section-heading"><div><p class="eyebrow">新服务怎么接</p><h2 id="passthrough-guide-title">接入说明</h2><p class="muted">VPS 看不到内容，所以下面几条都由后端那台机器自己做。详细的写在仓库 docs/passthrough.md。</p></div></div>
+      <ol class="verification-list">
+        <li><strong>只听 AWG 地址</strong>：在后端监听其 AWG 地址，避免监听 0.0.0.0。本机防火墙只放行 VPS 的 AWG 地址。</li>
+        <li><strong>解析 PROXY 头</strong>：每条连接先收到一行 <code>PROXY TCP4 &lt;访客地址&gt; …</code>（v1）再开始 TLS；只信 VPS 的 AWG 地址发来的头，别的来源带头或不带头都断开。访客的真实地址就从这里拿，登录限速、封地址按它做。</li>
+        <li><strong>自己申请证书，用 TLS-ALPN-01</strong>：验证请求走 443、带 ALPN <code>acme-tls/1</code>，会原样直通到后端（VPS 没开 80，HTTP-01 用不了）。Go 用 autocert 的 <code>m.TLSConfig()</code>，Caddy 默认就支持。</li>
+        <li>在域名的 DNS 设置中添加 <code>CNAME</code>，将新域名指向 <code>{{ config.fqdn }}</code>。前门换公网 IP 时，记录会跟随前门。</li>
+        <li><strong>在这里加一条</strong>：域名 → 那台 AWG 设备 + 端口。列表里“后端在答”“已指向前门”都绿了就通了。</li>
+      </ol>
+    </section>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

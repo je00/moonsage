@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}确认{{ title }} · moonsage{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'tcp_split.css' %}">{% endblock %}
+
+{% block body %}
+<div class="app-shell">
+  {% include "dashboard/_navigation.html" %}
+  <main id="main-content" tabindex="-1" class="content detail-content narrow-content">
+    {% url 'network-wstunnel' as wstunnel_url %}
+    {% firstof return_url wstunnel_url as back_url %}
+    <a class="back-link" href="{{ back_url }}{% if not return_url %}{{ anchor }}{% endif %}">← 返回</a>
+    <header class="page-header"><div><p class="eyebrow">root 实时影响预览 · 公网隧道</p><h1>{{ title }}</h1><p class="muted">{{ task.preview.summary }}</p></div><span class="stage-badge">{{ task.state_label }}</span></header>
+    <div class="alert {{ impact.tone }} tcp-split-alert tcp-split-impact"><strong>{{ impact.title }}</strong><p>{{ impact.text }}</p></div>
+    <section class="inventory-panel tcp-split-confirm">
+      <dl class="impact-list">{% for label, value in facts %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}<div><dt>执行账号</dt><dd>{{ task.actor }}</dd></div></dl>
+      {% if diff.changed %}
+      <div class="tcp-split-usage-box"><strong>客户端那边要做的</strong>
+        <p>换成下面的新客户端命令，然后重启客户端（那一下会断几秒）。不换的话，旧命令照常能用{% if diff.added %}，只是用不到新通道{% endif %}{% if diff.removed %}；去掉的通道在旧命令里也会被服务端拒绝{% endif %}。</p>
+        {% if diff.moved %}<p>换本地端口：{% for item in diff.moved %}{{ item.name }} 在客户端那台设备上从 <code>127.0.0.1:{{ item.from_port }}</code> 换成 <code>127.0.0.1:{{ item.local_port }}</code>，新命令里是 <code>{{ item.flag }}</code>{% if not forloop.last %}；{% endif %}{% endfor %}。用到这个地址的程序（AWG 通道就是 AWG 配置里的 Endpoint）要跟着改。</p>{% endif %}
+        {% if diff.added %}<p>新增：{% for item in diff.added %}<code>{{ item.flag }}</code>（{{ item.name }}）{% if not forloop.last %}、{% endif %}{% endfor %}</p>{% endif %}
+        {% if diff.removed %}<p>去掉：{% for item in diff.removed %}<code>{{ item.flag }}</code>（{{ item.name }}）{% if not forloop.last %}、{% endif %}{% endfor %}</p>{% endif %}
+        <div class="command-block"><pre><code>{{ diff.command }}</code></pre></div>
+        <p class="privacy-note">路径密钥已隐去；确认后到“wstunnel 配置”页“复制完整命令”。</p>
+      </div>
+      {% endif %}
+      <ol class="task-stage-list" aria-label="执行顺序">{% for stage in impact.stages %}<li><span>{{ forloop.counter }}</span><strong>{{ stage }}</strong></li>{% endfor %}</ol>
+      <p class="privacy-note">确认后跳到任务详情查看进度。预览之后配置如有变化，任务会在第 1 步停止，不做任何修改；执行失败会恢复变更前配置。</p>
+      <form class="confirm-actions" method="post" action="{% url 'network-wstunnel-execute' %}">{% csrf_token %}<input type="hidden" name="task_id" value="{{ task.id }}">
+        {% if protected_text %}<label class="wstunnel-typed-confirm">这一步会断开经隧道接入的 VPN。确认请输入「{{ protected_text }}」<input name="confirm_text" autocomplete="off" spellcheck="false" required></label>{% endif %}
+        <a class="secondary-button" href="{{ back_url }}{% if not return_url %}{{ anchor }}{% endif %}">取消</a><button class="action-button{% if destructive %} danger-button{% endif %}" type="submit">{{ button }}</button></form>
+    </section>
+  </main>
+</div>
+{% endblock %}

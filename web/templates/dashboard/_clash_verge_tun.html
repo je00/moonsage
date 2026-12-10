@@ -1,0 +1,12 @@
+{% with tun=step.tun %}
+<div class="guide-must-do">
+  <strong>首页 → 网络设置 → 虚拟网卡模式 ⚙</strong>
+  <ul>
+    <li>堆栈选 <code>{{ tun.stack }}</code>。</li>
+    <li>“{{ tun.switches|join:"、" }}”全部开启。</li>
+    <li>DNS 劫持填 {% for item in tun.dns_hijack %}<code>{{ item }}</code>{% if not forloop.last %}、{% endif %}{% endfor %}，MTU 填 <code>{{ tun.mtu }}</code>。</li>
+    <li>排除：{% for item in tun.excludes %}<code>{{ item }}</code>{% if not forloop.last %}、{% endif %}{% endfor %}。</li>
+  </ul>
+  <p>然后保存并开启虚拟网卡模式。</p>
+</div>
+{% endwith %}

@@ -1,0 +1,1 @@
+{"cmd":"killswitch","ks":"allow-add","allow":{"domain":"www.moonsage.test","port":2222,"proto":"tcp"}}

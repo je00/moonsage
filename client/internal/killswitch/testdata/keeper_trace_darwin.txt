@@ -1,0 +1,72 @@
+== start
+calls: load flush-states table direct  table direct_wan 
+rules: 2e05a0b77ca026e8
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"blocked","core_names":["verge-mihomo","verge-mihomo-alpha"],"pf_enabled":true,"tunnels":["utun1025"],"egress":{"interface":"utun1024","tunnel":false},"physical":"en0","awg_cidrs":["10.99.0.0/24"],"exceptions":[],"checked":"0001-01-01T00:00:00Z"}
+log: utun0–15 以外放行的隧道：utun1025（原来 无）
+log: 断网保护：上网内核不在，外网已断（局域网、直连例外照通）
+== core-up
+calls: load
+rules: 564b842c1d2fd882
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"core","core":{"pid":4321,"name":"verge-mihomo","since":"2026-11-18T09:00:00.5Z"},"core_names":["verge-mihomo","verge-mihomo-alpha"],"pf_enabled":true,"tunnels":["utun1025"],"egress":{"interface":"utun1024","tunnel":false},"physical":"en0","awg_cidrs":["10.99.0.0/24"],"exceptions":[],"checked":"0001-01-01T00:00:00Z"}
+log: 认出上网内核 verge-mihomo（进程 4321）
+log: 断网保护：上网内核在跑，外网只能经内核
+== set-direct
+calls: table direct 192.0.2.7,2001:db8::7 table direct_wan 198.51.100.9
+rules: 564b842c1d2fd882
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"core","core":{"pid":4321,"name":"verge-mihomo","since":"2026-11-18T09:00:00.5Z"},"core_names":["verge-mihomo","verge-mihomo-alpha"],"pf_enabled":true,"tunnels":["utun1025"],"egress":{"interface":"utun1024","tunnel":false},"physical":"en0","awg_cidrs":["10.99.0.0/24"],"exceptions":[],"checked":"0001-01-01T00:00:00Z"}
+== cleared
+calls: load table direct 192.0.2.7,2001:db8::7 table direct_wan 198.51.100.9
+rules: 564b842c1d2fd882
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"core","core":{"pid":4321,"name":"verge-mihomo","since":"2026-11-18T09:00:00.5Z"},"core_names":["verge-mihomo","verge-mihomo-alpha"],"pf_enabled":true,"tunnels":["utun1025"],"egress":{"interface":"utun1024","tunnel":false},"physical":"en0","awg_cidrs":["10.99.0.0/24"],"exceptions":[],"checked":"2026-11-18T09:00:05.5Z"}
+log: 断网保护的规则被清了，重新加载
+log: 断网保护：上网内核在跑，外网只能经内核
+== core-down-load-fails
+calls: load
+rules: 564b842c1d2fd882
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"core","core_names":["verge-mihomo","verge-mihomo-alpha"],"pf_enabled":true,"tunnels":["utun1025"],"egress":{"interface":"utun1024","tunnel":false},"physical":"en0","awg_cidrs":["10.99.0.0/24"],"exceptions":[],"checked":"2026-11-18T09:00:05.5Z","error":"加载 pf 规则失败（5 秒后再试）：pfctl: 卡住"}
+log: 上网内核 verge-mihomo（进程 4321）没了
+log: 加载 pf 规则失败（5 秒后再试）：pfctl: 卡住
+== retry
+calls: load flush-states table direct 192.0.2.7,2001:db8::7 table direct_wan 198.51.100.9
+rules: 2e05a0b77ca026e8
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"blocked","core_names":["verge-mihomo","verge-mihomo-alpha"],"pf_enabled":true,"tunnels":["utun1025"],"egress":{"interface":"utun1024","tunnel":false},"physical":"en0","awg_cidrs":["10.99.0.0/24"],"exceptions":[],"checked":"2026-11-18T09:00:11Z"}
+log: 断网保护：上网内核不在，外网已断（局域网、直连例外照通）
+== set-auto
+calls: load table direct 192.0.2.7,2001:db8::7 table direct_wan 198.51.100.9
+rules: 08ef2f845fd9b547
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"blocked","core_names":["verge-mihomo","verge-mihomo-alpha"],"pf_enabled":true,"tunnels":["utun1025"],"egress":{"interface":"utun1024","tunnel":false},"physical":"en0","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"}],"checked":"2026-11-18T09:00:11Z"}
+== allow-add
+calls: load table direct 192.0.2.7,2001:db8::7 table direct_wan 198.51.100.9
+rules: 50f88c62a5c53f55
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"blocked","core_names":["verge-mihomo","verge-mihomo-alpha"],"pf_enabled":true,"tunnels":["utun1025"],"egress":{"interface":"utun1024","tunnel":false},"physical":"en0","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"},{"source":"manual","domain":"git.example.com","port":22,"proto":"tcp","addrs":[],"from":"seed","resolved":"0001-01-01T00:00:00Z"}],"checked":"2026-11-18T09:00:11Z"}
+log: 加了直连例外 git.example.com:22（管理员）
+== resolved
+calls: load table direct 192.0.2.7,2001:db8::7 table direct_wan 198.51.100.9
+rules: ef8fa9dd59a94a7f
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"blocked","core_names":["verge-mihomo","verge-mihomo-alpha"],"pf_enabled":true,"tunnels":["utun1025"],"egress":{"interface":"utun1024","tunnel":false},"physical":"en0","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"},{"source":"manual","domain":"git.example.com","port":22,"proto":"tcp","addrs":["198.51.100.20"],"from":"doh","resolved":"2026-11-18T09:00:11Z"}],"checked":"2026-11-18T09:00:11Z"}
+log: 直连例外 git.example.com 解析到 198.51.100.20（原来 无）
+== pause
+calls: flush
+rules: e3b0c44298fc1c14
+status: {"state":"paused","paused_until":"2026-11-18T09:05:11Z","rules":"none","core_names":["verge-mihomo","verge-mihomo-alpha"],"pf_enabled":true,"tunnels":["utun1025"],"egress":{"interface":"utun1024","tunnel":false},"physical":"en0","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"},{"source":"manual","domain":"git.example.com","port":22,"proto":"tcp","addrs":["198.51.100.20"],"from":"doh","resolved":"2026-11-18T09:00:11Z"}],"checked":"2026-11-18T09:00:11Z"}
+log: 临时直连 5 分钟（管理员）
+== pause-ends
+calls: load flush-states table direct 192.0.2.7,2001:db8::7 table direct_wan 198.51.100.9
+rules: ef8fa9dd59a94a7f
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"blocked","core_names":["verge-mihomo","verge-mihomo-alpha"],"pf_enabled":true,"tunnels":["utun1025"],"egress":{"interface":"utun1024","tunnel":false},"physical":"en0","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"},{"source":"manual","domain":"git.example.com","port":22,"proto":"tcp","addrs":["198.51.100.20"],"from":"doh","resolved":"2026-11-18T09:00:11Z"}],"checked":"2026-11-18T09:00:11Z"}
+log: 临时直连到点，断网保护恢复
+log: 断网保护：上网内核不在，外网已断（局域网、直连例外照通）
+== user-denied
+calls: 
+rules: ef8fa9dd59a94a7f
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"blocked","core_names":["verge-mihomo","verge-mihomo-alpha"],"pf_enabled":true,"tunnels":["utun1025"],"egress":{"interface":"utun1024","tunnel":false},"physical":"en0","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"},{"source":"manual","domain":"git.example.com","port":22,"proto":"tcp","addrs":["198.51.100.20"],"from":"doh","resolved":"2026-11-18T09:00:11Z"}],"checked":"2026-11-18T09:00:11Z"}
+== off-flush-fails
+calls: flush
+rules: ef8fa9dd59a94a7f
+status: {"state":"off","paused_until":"0001-01-01T00:00:00Z","rules":"blocked","core_names":["verge-mihomo","verge-mihomo-alpha"],"pf_enabled":true,"tunnels":["utun1025"],"egress":{"interface":"utun1024","tunnel":false},"physical":"en0","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"},{"source":"manual","domain":"git.example.com","port":22,"proto":"tcp","addrs":["198.51.100.20"],"from":"doh","resolved":"2026-11-18T09:00:11Z"}],"checked":"2026-11-18T09:00:11Z","error":"撤断网保护的规则失败，外网可能还断着（5 秒后再撤；急用：sudo pfctl -a com.apple/100.moonsage -F rules）：pfctl: 超时"}
+log: 撤断网保护的规则失败，外网可能还断着（5 秒后再撤；急用：sudo pfctl -a com.apple/100.moonsage -F rules）：pfctl: 超时
+log: 断网保护关了（管理员）：直连上网
+== off-retry
+calls: flush
+rules: e3b0c44298fc1c14
+status: {"state":"off","paused_until":"0001-01-01T00:00:00Z","rules":"none","core_names":["verge-mihomo","verge-mihomo-alpha"],"pf_enabled":true,"tunnels":["utun1025"],"egress":{"interface":"utun1024","tunnel":false},"physical":"en0","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"},{"source":"manual","domain":"git.example.com","port":22,"proto":"tcp","addrs":["198.51.100.20"],"from":"doh","resolved":"2026-11-18T09:00:11Z"}],"checked":"2026-11-18T09:06:16Z"}

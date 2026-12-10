@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "policy": {"unmanaged_firewall_action": "deny_by_default"},
+  "listeners": [
+    {"id": "ssh-amneziawg", "service": "ssh.service", "protocol": "tcp", "bind_addresses": ["10.20.0.1"], "port": 22, "exposure": "amneziawg", "enabled": true, "service_active": true, "listening": true},
+    {"id": "amneziawg-primary", "protocol": "udp", "bind_addresses": ["0.0.0.0", "::"], "port": 443, "exposure": "public", "enabled": true, "service_active": true, "listening": true},
+    {"id": "xray-0", "service": "xray.service", "protocol": "tcp", "bind_addresses": ["0.0.0.0"], "port": 443, "exposure": "public", "enabled": true, "service_active": true, "listening": true},
+    {"id": "amneziawg-backup2", "protocol": "udp", "bind_addresses": ["0.0.0.0", "::"], "port": 1848, "exposure": "public", "enabled": true, "service_active": true, "listening": true},
+    {"id": "amneziawg-backup1", "protocol": "udp", "bind_addresses": ["0.0.0.0", "::"], "port": 8443, "exposure": "public", "enabled": true, "service_active": true, "listening": true},
+    {"id": "management-web", "service": "server-kit-web.service", "protocol": "tcp", "bind_addresses": ["10.20.0.1"], "port": 9080, "exposure": "amneziawg", "enabled": true, "service_active": true, "listening": true},
+    {"id": "clash-subscription", "service": "secure-clash-service.service", "protocol": "tcp", "bind_addresses": ["0.0.0.0"], "port": 52541, "exposure": "public", "enabled": true, "service_active": true, "listening": true},
+    {"id": "mosh-awg", "service": "server-kit-mosh", "protocol": "udp", "bind_addresses": ["10.20.0.1"], "port": 60001, "exposure": "amneziawg", "enabled": true, "service_active": true, "listening": false, "on_demand": true},
+    {"id": "mosh-awg-60002", "service": "server-kit-mosh", "protocol": "udp", "bind_addresses": ["10.20.0.1"], "port": 60002, "exposure": "amneziawg", "enabled": true, "service_active": true, "listening": false, "on_demand": true},
+    {"id": "ssh-public", "service": "ssh.service", "protocol": "tcp", "bind_addresses": ["0.0.0.0", "::"], "port": 62222, "exposure": "public", "enabled": true, "service_active": true, "listening": true}
+  ],
+  "outbound_requirements": [],
+  "observed_unmanaged": []
+}

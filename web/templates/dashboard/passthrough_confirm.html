@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}确认{{ title }} · moonsage{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'tcp_split.css' %}">{% endblock %}
+
+{% block body %}
+<div class="app-shell">
+  {% include "dashboard/_navigation.html" %}
+  <main id="main-content" tabindex="-1" class="content detail-content narrow-content">
+    <a class="back-link" href="{% url 'network-passthrough' %}">← 返回</a>
+    <header class="page-header"><div><p class="eyebrow">root 实时影响预览 · 按域名直通</p><h1>{{ title }}</h1><p class="muted">{{ task.preview.summary }}</p></div><span class="stage-badge">{{ task.state_label }}</span></header>
+    {% if destructive %}<div class="alert warning tcp-split-alert tcp-split-impact"><strong>{{ sni }} 对外会断</strong><p>删除后访问 {{ sni }} 的连接落到前门网站，拿到的是 {{ fqdn }} 的证书，后端那台机器上的服务对外就断了。别的直通、网站、Reality 和隧道都不受影响。</p></div>
+    {% else %}<div class="alert neutral tcp-split-alert tcp-split-impact"><strong>别的连接不受影响</strong><p>nginx 只重新加载、不重启：网站、Reality、隧道和别的直通照常，正在进行的连接不断。后端没在答时访客连不上这个域名，但不影响别的。</p></div>{% endif %}
+    <section class="inventory-panel tcp-split-confirm">
+      <dl class="impact-list">{% for label, value in facts %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}<div><dt>执行账号</dt><dd>{{ task.actor }}</dd></div></dl>
+      <ol class="task-stage-list" aria-label="执行顺序">{% for stage in stages %}<li><span>{{ forloop.counter }}</span><strong>{{ stage }}</strong></li>{% endfor %}</ol>
+      <p class="privacy-note">确认后跳到任务详情查看进度。预览之后前门配置如有变化，任务会在第 1 步停止，不做任何修改；执行失败会恢复变更前配置。</p>
+      <form class="confirm-actions" method="post" action="{% url 'network-passthrough-execute' %}">{% csrf_token %}<input type="hidden" name="task_id" value="{{ task.id }}">
+        <a class="secondary-button" href="{% url 'network-passthrough' %}">取消</a><button class="action-button{% if destructive %} danger-button{% endif %}" type="submit">{{ button }}</button></form>
+    </section>
+  </main>
+</div>
+{% endblock %}

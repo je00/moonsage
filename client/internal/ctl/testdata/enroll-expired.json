@@ -1,0 +1,1 @@
+{"enroll":{"phase":"expired","name":"z8e-test","fingerprint":"0123456789abcdef","front":"www.moonsage.test","panel":"http://10.20.0.1:9080","created":"2026-11-17T09:20:00Z","code_expires":"2026-11-17T09:25:00Z","give_up":"2026-11-17T09:30:00Z","polled":"2026-11-17T09:30:00Z","poll_err":"前门 www.moonsage.test 连不上：i/o timeout","why":"10 分钟没批准，登记码作废、钥匙已删"}}

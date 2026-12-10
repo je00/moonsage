@@ -1,0 +1,1 @@
+{"killswitch":{"state":"off","paused_until":"0001-01-01T00:00:00Z","rules":"none","core_names":["verge-mihomo","verge-mihomo-alpha"],"pf_enabled":false,"tunnels":[],"physical":"en0","awg_cidrs":["10.99.0.0/24"],"exceptions":[],"checked":"2026-11-17T09:30:57Z"}}

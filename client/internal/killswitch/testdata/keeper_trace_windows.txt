@@ -1,0 +1,76 @@
+== start
+calls: load
+rules: 0c33e1eed242cad2
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"blocked","core_names":["verge-mihomo.exe"],"pf_enabled":true,"tunnels":["Meta#0x6000000a000000"],"egress":{"interface":"Meta","tunnel":true},"physical":"以太网","awg_cidrs":["10.99.0.0/24"],"exceptions":[],"checked":"0001-01-01T00:00:00Z"}
+log: 放行的虚拟网卡：Meta#0x6000000a000000（原来 无）
+log: 断网保护：上网内核不在，外网已断（局域网、直连例外照通）
+== core-up
+calls: 
+rules: 0c33e1eed242cad2
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"core","core":{"pid":7788,"name":"verge-mihomo.exe","since":"2026-11-18T09:00:00.5Z"},"core_names":["verge-mihomo.exe"],"pf_enabled":true,"tunnels":["Meta#0x6000000a000000"],"egress":{"interface":"Meta","tunnel":true},"physical":"以太网","awg_cidrs":["10.99.0.0/24"],"exceptions":[],"checked":"0001-01-01T00:00:00Z"}
+log: 认出上网内核 verge-mihomo.exe（进程 7788）
+== set-direct
+calls: 
+rules: 0c33e1eed242cad2
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"core","core":{"pid":7788,"name":"verge-mihomo.exe","since":"2026-11-18T09:00:00.5Z"},"core_names":["verge-mihomo.exe"],"pf_enabled":true,"tunnels":["Meta#0x6000000a000000"],"egress":{"interface":"Meta","tunnel":true},"physical":"以太网","awg_cidrs":["10.99.0.0/24"],"exceptions":[],"checked":"0001-01-01T00:00:00Z"}
+== cleared
+calls: load
+rules: 0c33e1eed242cad2
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"core","core":{"pid":7788,"name":"verge-mihomo.exe","since":"2026-11-18T09:00:00.5Z"},"core_names":["verge-mihomo.exe"],"pf_enabled":true,"tunnels":["Meta#0x6000000a000000"],"egress":{"interface":"Meta","tunnel":true},"physical":"以太网","awg_cidrs":["10.99.0.0/24"],"exceptions":[],"checked":"2026-11-18T09:00:05.5Z"}
+log: 断网保护的规则被清了，重新加载
+log: 断网保护：上网内核在跑，外网只能经内核
+== set-auto
+calls: load
+rules: 915a58d00015987e
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"core","core":{"pid":7788,"name":"verge-mihomo.exe","since":"2026-11-18T09:00:00.5Z"},"core_names":["verge-mihomo.exe"],"pf_enabled":true,"tunnels":["Meta#0x6000000a000000"],"egress":{"interface":"Meta","tunnel":true},"physical":"以太网","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"}],"checked":"2026-11-18T09:00:05.5Z"}
+== fallback-1
+calls: load load
+rules: cc804456c01ab283
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"blocked","core":{"pid":7788,"name":"verge-mihomo.exe","since":"2026-11-18T09:00:00.5Z"},"core_names":["verge-mihomo.exe"],"pf_enabled":true,"tunnels":["Meta#0x6000000a000000"],"egress":{"interface":"Meta","tunnel":true},"physical":"以太网","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"}],"checked":"2026-11-18T09:00:10.5Z","error":"完整的 WFP 规则加不上，退成了只拦的一份（上网内核、直连例外都不放，外网全断；5 秒后再试完整的）：FWP_E_INVALID_CONDITION","fallback":1}
+log: 断网保护的规则被清了，重新加载
+log: 完整的 WFP 规则加不上，退成了只拦的一份（上网内核、直连例外都不放，外网全断；5 秒后再试完整的）：FWP_E_INVALID_CONDITION
+log: 断网保护：只拦的那份（第 1 档）加上了，外网已断
+== fallback-2
+calls: load load load
+rules: 1143beff53065a1d
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"blocked","core":{"pid":7788,"name":"verge-mihomo.exe","since":"2026-11-18T09:00:00.5Z"},"core_names":["verge-mihomo.exe"],"pf_enabled":true,"tunnels":["Meta#0x6000000a000000"],"egress":{"interface":"Meta","tunnel":true},"physical":"以太网","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"}],"checked":"2026-11-18T09:00:15.5Z","error":"完整的 WFP 规则加不上，退成了只拦的一份（上网内核、直连例外都不放，外网全断；5 秒后再试完整的）：FWP_E_INVALID_CONDITION；连隧道网卡的放行也加不上，内网也断了（只有 moonsaged 自己连得出去）","fallback":2}
+log: 断网保护的规则被清了，重新加载
+log: 完整的 WFP 规则加不上，退成了只拦的一份（上网内核、直连例外都不放，外网全断；5 秒后再试完整的）：FWP_E_INVALID_CONDITION；连隧道网卡的放行也加不上，内网也断了（只有 moonsaged 自己连得出去）
+log: 断网保护：只拦的那份（第 2 档）加上了，外网已断
+== back-to-1
+calls: load load
+rules: cc804456c01ab283
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"blocked","core":{"pid":7788,"name":"verge-mihomo.exe","since":"2026-11-18T09:00:00.5Z"},"core_names":["verge-mihomo.exe"],"pf_enabled":true,"tunnels":["Meta#0x6000000a000000"],"egress":{"interface":"Meta","tunnel":true},"physical":"以太网","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"}],"checked":"2026-11-18T09:00:20.5Z","error":"完整的 WFP 规则加不上，退成了只拦的一份（上网内核、直连例外都不放，外网全断；5 秒后再试完整的）：FWP_E_INVALID_CONDITION","fallback":1}
+log: 完整的 WFP 规则加不上，退成了只拦的一份（上网内核、直连例外都不放，外网全断；5 秒后再试完整的）：FWP_E_INVALID_CONDITION
+log: 断网保护：只拦的那份从第 2 档换到第 1 档
+== back-to-full
+calls: load
+rules: 915a58d00015987e
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"core","core":{"pid":7788,"name":"verge-mihomo.exe","since":"2026-11-18T09:00:00.5Z"},"core_names":["verge-mihomo.exe"],"pf_enabled":true,"tunnels":["Meta#0x6000000a000000"],"egress":{"interface":"Meta","tunnel":true},"physical":"以太网","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"}],"checked":"2026-11-18T09:00:25.5Z"}
+log: 断网保护：完整的规则加上了，从只拦的那份换回（上网内核、直连例外照放）
+log: 断网保护：上网内核在跑，外网只能经内核
+== core-down
+calls: 
+rules: 915a58d00015987e
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"blocked","core_names":["verge-mihomo.exe"],"pf_enabled":true,"tunnels":["Meta#0x6000000a000000"],"egress":{"interface":"Meta","tunnel":true},"physical":"以太网","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"}],"checked":"2026-11-18T09:00:25.5Z"}
+log: 上网内核 verge-mihomo.exe（进程 7788）没了
+== pause
+calls: flush
+rules: e3b0c44298fc1c14
+status: {"state":"paused","paused_until":"2026-11-18T09:05:26Z","rules":"none","core_names":["verge-mihomo.exe"],"pf_enabled":true,"tunnels":["Meta#0x6000000a000000"],"egress":{"interface":"Meta","tunnel":true},"physical":"以太网","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"}],"checked":"2026-11-18T09:00:25.5Z"}
+log: 临时直连 5 分钟（管理员）
+== pause-ends
+calls: load
+rules: 915a58d00015987e
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"blocked","core_names":["verge-mihomo.exe"],"pf_enabled":true,"tunnels":["Meta#0x6000000a000000"],"egress":{"interface":"Meta","tunnel":true},"physical":"以太网","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"}],"checked":"2026-11-18T09:00:25.5Z"}
+log: 临时直连到点，断网保护恢复
+log: 断网保护：上网内核不在，外网已断（局域网、直连例外照通）
+== user-denied
+calls: 
+rules: 915a58d00015987e
+status: {"state":"on","paused_until":"0001-01-01T00:00:00Z","rules":"blocked","core_names":["verge-mihomo.exe"],"pf_enabled":true,"tunnels":["Meta#0x6000000a000000"],"egress":{"interface":"Meta","tunnel":true},"physical":"以太网","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"}],"checked":"2026-11-18T09:00:25.5Z"}
+== off
+calls: flush
+rules: e3b0c44298fc1c14
+status: {"state":"off","paused_until":"0001-01-01T00:00:00Z","rules":"none","core_names":["verge-mihomo.exe"],"pf_enabled":true,"tunnels":["Meta#0x6000000a000000"],"egress":{"interface":"Meta","tunnel":true},"physical":"以太网","awg_cidrs":["10.99.0.0/24"],"exceptions":[{"source":"auto","domain":"front.example.com","port":443,"proto":"tcp","addrs":["203.0.113.5"],"from":"seed","resolved":"0001-01-01T00:00:00Z"}],"checked":"2026-11-18T09:00:25.5Z"}
+log: 断网保护关了（管理员）：直连上网

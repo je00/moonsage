@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}在家直连 · moonsage{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'topology.css' %}"><link rel="stylesheet" href="{% static 'tcp_split.css' %}">{% endblock %}
+
+{% block body %}
+<div class="app-shell">
+  {% include "dashboard/_navigation.html" %}
+  <main id="main-content" tabindex="-1" class="content detail-content tcp-split-page home-lan-page">
+    <header class="page-header">
+      <div><p class="eyebrow">设备与访问控制</p><h1>在家直连</h1><p class="muted">带出门的电脑在家时直接走家里内网访问 家中的设备，出门自动回到 AWG。客户端按网关 MAC 加锚点证书判断在家，只换名字解析、不动路由；这里登记的内容随客户端档案下发。</p></div>
+      <span class="stage-badge" data-home-lan-state>{% if error %}状态未知{% elif registered %}已登记 · {{ config.network.name }}{% else %}未登记{% endif %}</span>
+    </header>
+    {% include "dashboard/_node_view_tabs.html" with active_node_view="home-lan" %}
+    {% include "dashboard/_messages.html" %}
+    {% if error %}
+    <div class="alert danger" role="alert">{{ error }}</div>
+    <section class="empty-state tcp-split-state">
+      <h2>无法加载当前状态</h2>
+      <p class="muted">读取失败不会改变任何登记，客户端手里的档案照旧。</p>
+      <a class="secondary-button" href="{% url 'network-home-lan' %}">重新加载</a>
+    </section>
+    {% elif status %}
+    {% if blocker %}<div class="alert {% if request.user.is_superuser %}warning{% else %}neutral{% endif %}" role="status">{{ blocker }}</div>{% endif %}
+
+    {% if pending %}
+    <section class="inventory-panel home-lan-pending" aria-labelledby="home-lan-pending-title">
+      <div class="section-heading"><div><p class="eyebrow">客户端报上来的 · {{ pending|length }} 份</p><h2 id="home-lan-pending-title">待确认的家里网关</h2><p class="muted">客户端第一次在家时问一句「这是家里的网络吗？」，用户点了是、锚点证书也核过，才把网关 MAC 报上来。确认前请核对 MAC 确实是家里路由器的（路由器背面或管理页上有）；确认后才生效。</p></div></div>
+      <div class="access-table-wrap"><table class="access-table">
+        <thead><tr><th scope="col">谁报的</th><th scope="col">什么时候</th><th scope="col">网关</th><th scope="col">MAC</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead>
+        <tbody>{% for item in pending %}<tr data-home-lan-pending="{{ item.node }}">
+          <td><strong>{{ item.node }}</strong><small>{{ item.address }}</small></td>
+          <td><time data-local-time datetime="{{ item.at }}">{{ item.at }}</time></td>
+          <td>{{ item.gateway }}<small>{{ item.network }}</small></td>
+          <td><strong class="home-lan-mac">{{ item.gateway_mac }}</strong><small>{% if item.previous_mac %}现在登记的是 {{ item.previous_mac }}{% else %}还没有登记 MAC{% endif %}</small></td>
+          <td>{% if can_change %}<div class="home-lan-pending-actions">
+            <form method="post" action="{% url 'network-home-lan-preview' %}">{% csrf_token %}<input type="hidden" name="operation" value="confirm_gateway"><input type="hidden" name="revision" value="{{ revision }}"><input type="hidden" name="node" value="{{ item.node }}"><input type="hidden" name="received_at" value="{{ item.received_at }}"><input type="hidden" name="gateway_mac" value="{{ item.gateway_mac }}"><button class="action-button compact-button" type="submit">预览确认</button></form>
+            <form method="post" action="{% url 'network-home-lan-preview' %}">{% csrf_token %}<input type="hidden" name="operation" value="dismiss_gateway"><input type="hidden" name="revision" value="{{ revision }}"><input type="hidden" name="node" value="{{ item.node }}"><input type="hidden" name="received_at" value="{{ item.received_at }}"><button class="secondary-button compact-button" type="submit">忽略</button></form>
+          </div>{% endif %}</td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+    </section>
+    {% endif %}
+
+    <section class="inventory-panel tcp-split-overview" aria-labelledby="home-lan-state-title">
+      <div class="section-heading"><div><p class="eyebrow">客户端档案里的 home 段</p><h2 id="home-lan-state-title">{% if resolved %}在家时这样切{% elif registered %}这次不下发{% else %}还没有登记{% endif %}</h2><p class="muted">{% if resolved %}客户端在这个网关下、锚点证书对得上时，把下面的名字解析成家里地址；出门撤掉，名字回到订阅里的 10.20 地址或公网解析。{% elif registered %}登记有对不上现状的地方（见下面的提醒），档案这次不带在家直连，客户端在家也走 AWG。{% else %}没登记时档案里没有 home 段，客户端在家也走 AWG（照样能用，只是绕 VPS 慢一些）。{% endif %}</p></div></div>
+      {% if resolved %}
+      <dl class="fact-grid">
+        <div><dt>家里网络</dt><dd>{{ resolved.name }}<small>{{ resolved.cidr }}</small></dd></div>
+        <div class="is-{% if resolved.gateway_mac %}success{% else %}warning{% endif %}"><dt>网关</dt><dd>{{ resolved.gateway }}<small>{% if resolved.gateway_mac %}MAC {{ resolved.gateway_mac }}{% else %}还没有 MAC：客户端在这个网关下只会问「这是家里吗」，不判在家{% endif %}</small></dd></div>
+        <div><dt>锚点</dt><dd>{{ resolved.anchor.host }}<small>连 {{ resolved.anchor.address }}:{{ resolved.anchor.port }}，证书要是这个名字的</small></dd></div>
+        <div><dt>在家时改解析</dt><dd>{{ resolved_names|length }} 个名字<small>只换解析，不动路由，AWG 照常开着</small></dd></div>
+      </dl>
+      <div class="access-table-wrap"><table class="access-table home-lan-names">
+        <thead><tr><th scope="col">名字</th><th scope="col">在家时</th><th scope="col">从哪来</th></tr></thead>
+        <tbody>{% for item in resolved_names %}<tr data-home-lan-name="{{ item.name }}"><td><strong>{{ item.name }}</strong>{% if item.anchor %}<small>锚点</small>{% endif %}</td><td>{{ item.address }}</td><td>{{ item.source }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% endif %}
+      {% if warnings %}<div class="tcp-split-issues">{% for message in warnings %}<div class="tcp-split-issue is-warning"><strong>提醒</strong><p>{{ message }}</p></div>{% endfor %}</div>{% endif %}
+    </section>
+
+    {% if can_change %}
+    <section class="inventory-panel" aria-labelledby="home-lan-edit-title">
+      <div class="section-heading"><div><p class="eyebrow">登记</p><h2 id="home-lan-edit-title">{% if registered %}修改登记{% else %}登记家里网络{% endif %}</h2><p class="muted">先预览，确认后才改。档案的 home 段变了，会和订阅一起重新生成全部 AWG 节点的档案，不重启 AWG；客户端下次刷新档案时用上。</p></div></div>
+      <form class="proxy-resource-form tcp-split-form home-lan-form" method="post" action="{% url 'network-home-lan-preview' %}">
+        {% csrf_token %}<input type="hidden" name="operation" value="save"><input type="hidden" name="revision" value="{{ revision }}">
+        {% if form_error %}<div class="alert danger" role="alert" tabindex="-1" data-focus-preview>{{ form_error }}</div>{% endif %}
+        <fieldset class="tcp-split-route-fields home-lan-fields">
+          <legend>家里网络</legend>
+          <div>
+            <label>名称<input name="network_name" maxlength="32" value="{{ values.network_name }}" autocomplete="off" required></label>
+            <label>网段<input name="cidr" maxlength="18" value="{{ values.cidr }}" placeholder="192.168.0.0/24" autocomplete="off" spellcheck="false" required></label>
+            <label>网关<input name="gateway" maxlength="15" value="{{ values.gateway }}" placeholder="192.168.0.1" inputmode="decimal" autocomplete="off" spellcheck="false" required></label>
+            <label>网关 MAC（可留空）<input name="gateway_mac" maxlength="17" value="{{ values.gateway_mac }}" placeholder="例如 00:00:5e:00:53:01" autocomplete="off" spellcheck="false"></label>
+          </div>
+          <small class="field-hint">MAC 留空也行：第一次在家时客户端会报上来，在这页最上面确认。从 Mac 的 arp -a 抄来的、省掉每段开头 0 的写法也认。</small>
+        </fieldset>
+        <fieldset class="tcp-split-route-fields home-lan-fields">
+          <legend>节点的家里地址</legend>
+          <small class="field-hint">常驻家里的设备填它在家里网段的固定地址（别用 DHCP 会变的那个）。它在「域名管理」里的内网域名，在家时都解析到这个地址；通配符域名不跟着切（hosts 写不了通配符）。</small>
+          <div class="access-table-wrap"><table class="access-table home-lan-nodes">
+            <thead><tr><th scope="col">节点</th><th scope="col">在家时跟着切的名字</th><th scope="col">家里地址</th></tr></thead>
+            <tbody>{% for node in nodes %}<tr>
+              <td><strong>{{ node.name }}</strong><small>{{ node.address }}{% if not node.active %} · 停用中{% endif %}</small></td>
+              <td>{% if node.domains %}{{ node.domains|join:"、" }}{% else %}<span class="muted">没有内网域名</span>{% endif %}{% if node.wildcards %}<small>不跟着切：{{ node.wildcards|join:"、" }}</small>{% endif %}</td>
+              <td><label class="home-lan-address"><span class="sr-only">{{ node.name }} 的家里地址</span><input name="home__{{ node.name }}" maxlength="15" value="{{ node.value }}" placeholder="不在家里就留空" inputmode="decimal" autocomplete="off" spellcheck="false"></label></td>
+            </tr>{% empty %}<tr><td colspan="3">还没有 AWG 节点。</td></tr>{% endfor %}</tbody>
+          </table></div>
+        </fieldset>
+        <fieldset class="tcp-split-route-fields home-lan-fields">
+          <legend>单独登记的名字</legend>
+          <small class="field-hint">不在域名管理里、出门走公网的名字（例如 hub）：在家时解析成所选节点的家里地址，出门不覆盖。把名字清空就是删掉这一条。</small>
+          {% for row in name_rows %}<div class="home-lan-name-row">
+            <label>名字<input name="extra_name" maxlength="253" value="{{ row.name }}" placeholder="hub.example.com" autocomplete="off" spellcheck="false"></label>
+            <label>在家时指向<select name="extra_node"><option value="">选择节点</option>{% for node in nodes %}<option value="{{ node.name }}"{% if row.node == node.name %} selected{% endif %}>{{ node.name }}{% if node.value %}（{{ node.value }}）{% endif %}</option>{% endfor %}</select></label>
+          </div>{% endfor %}
+        </fieldset>
+        <fieldset class="tcp-split-route-fields home-lan-fields">
+          <legend>锚点</legend>
+          <div>
+            <label>名字<input name="anchor_name" list="home-lan-anchor-choices" maxlength="253" value="{{ values.anchor_name }}" placeholder="例如 git.example.com" autocomplete="off" spellcheck="false" required><datalist id="home-lan-anchor-choices">{% for name in anchor_choices %}<option value="{{ name }}"></option>{% endfor %}</datalist></label>
+            <label>端口<input type="number" name="anchor_port" min="1" max="65535" inputmode="numeric" value="{{ values.anchor_port }}" required></label>
+          </div>
+          <small class="field-hint">判断在家的第二道关：客户端连这个名字的家里地址，核对证书确实是这个名字的，通过才切。从上面「在家时改解析」的名字里挑一个开着 HTTPS 的，例如 NAS 上的 git。</small>
+        </fieldset>
+        <button class="action-button" type="submit">预览保存</button>
+      </form>
+      {% if registered %}
+      <details class="danger-zone"><summary>清除在家直连登记</summary><p class="privacy-note">清除后客户端档案不再带在家直连，客户端在家也走 AWG（照样能用，只是绕 VPS 慢一些）。</p>
+        <form method="post" action="{% url 'network-home-lan-preview' %}">{% csrf_token %}<input type="hidden" name="operation" value="clear"><input type="hidden" name="revision" value="{{ revision }}"><button class="secondary-button compact-button danger-quiet" type="submit">预览清除</button></form>
+      </details>
+      {% endif %}
+    </section>
+    {% elif home_nodes %}
+    <section class="inventory-panel" aria-labelledby="home-lan-nodes-title">
+      <div class="section-heading"><div><p class="eyebrow">登记</p><h2 id="home-lan-nodes-title">节点的家里地址</h2></div></div>
+      <div class="access-table-wrap"><table class="access-table">
+        <thead><tr><th scope="col">节点</th><th scope="col">家里地址</th></tr></thead>
+        <tbody>{% for node in home_nodes %}<tr><td><strong>{{ node.name }}</strong><small>{{ node.address }}</small></td><td>{{ node.home_address }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </section>
+    {% endif %}
+
+    <section class="inventory-panel" aria-labelledby="home-lan-how-title">
+      <div class="section-heading"><div><p class="eyebrow">客户端怎么用</p><h2 id="home-lan-how-title">怎么判断在家、切什么</h2></div></div>
+      <ul class="privacy-note">
+        <li><strong>判断在家：</strong>默认网关是登记的网关，而且它的 MAC 和登记的一样（从本机 ARP 表读，不发包）；再连锚点核证书，通过才切。只看网段不行：咖啡馆、酒店大量用 192.168.0.0/24。</li>
+        <li><strong>切什么：</strong>只把上面那些名字解析成家里地址，走物理网卡；出门撤掉。AWG 照常开着，已经开着的连接不打断。</li>
+        <li><strong>判错是安全的：</strong>判不出在家时名字留在 10.20 地址，照样能用，只是慢；万一判错成在家，https、ssh 会因为证书、主机钥不对而失败，不会悄悄连上别人的机器。</li>
+        <li><strong>换了路由器：</strong>MAC 变了，客户端会再问一次，报上来在这页最上面确认。</li>
+      </ul>
+    </section>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

@@ -1,0 +1,8 @@
+**
+!client/
+!client/**
+!management/
+!management/binaries/
+!management/binaries/wstunnel-linux-*.json
+client/nas/data/
+client/nas/.env

@@ -1,0 +1,15 @@
+table <allow_0> persist { 203.0.113.10 }
+table <allow_1> persist { 203.0.113.10 }
+tun  = "{ utun0 utun1 utun2 utun3 utun4 utun5 utun6 utun7 utun8 utun9 utun10 utun11 utun12 utun13 utun14 utun15 utun1024 }"
+lan4 = "{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 }"
+lan6 = "{ fe80::/10, ff00::/8 }"
+pass out quick on lo0 all no state
+pass out quick on $tun all no state
+pass out quick proto { tcp udp } all user root keep state
+pass out quick inet proto udp from any port 68 to any port 67 no state
+block return out quick proto { tcp udp } to any port 53
+pass out quick inet to $lan4 no state
+pass out quick inet6 to $lan6 no state
+pass out quick inet proto tcp to <allow_0> port 2222 no state
+pass out quick inet proto udp to <allow_1> port 443 no state
+block return out quick all

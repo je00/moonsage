@@ -1,0 +1,19 @@
+services:
+  moonsage:
+    build:
+      context: ../..
+      dockerfile: client/nas/Dockerfile
+    restart: unless-stopped
+    network_mode: host
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW]
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      MOONSAGE_NAME: ${MOONSAGE_NAME:-}
+      MOONSAGE_FRONT: ${MOONSAGE_FRONT:-}
+      # TZ: Europe/Berlin
+    volumes:
+      - ./data/etc:/etc/moonsage
+      - ./data/state:/var/lib/moonsage
+      - ./data/awg:/etc/amnezia/amneziawg

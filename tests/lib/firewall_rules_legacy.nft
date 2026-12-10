@@ -1,0 +1,47 @@
+# 此文件由 debian_firewall_manager.sh 生成，请勿直接修改。
+table inet server_kit_filter {
+    set public_tcp_ports {
+        type inet_service
+        elements = { 443, 52541, 62222 }
+    }
+
+    set public_udp_ports {
+        type inet_service
+        elements = { 443, 1848, 8443 }
+    }
+
+    set awg_tcp_ports {
+        type inet_service
+        elements = { 22, 9080 }
+    }
+
+    set awg_udp_ports {
+        type inet_service
+        elements = { 60001, 60002 }
+    }
+
+    set temporary_public_tcp_ports { type inet_service; flags timeout; timeout 15m; }
+    set temporary_public_udp_ports { type inet_service; flags timeout; timeout 15m; }
+    set temporary_awg_tcp_ports { type inet_service; flags timeout; timeout 15m; }
+    set temporary_awg_udp_ports { type inet_service; flags timeout; timeout 15m; }
+
+    chain input {
+        type filter hook input priority 10; policy drop;
+        ct state invalid counter drop
+        ct state established,related counter accept
+        iifname "lo" counter accept
+        icmp type { destination-unreachable, time-exceeded, parameter-problem } counter accept
+        icmp type echo-request limit rate 5/second burst 10 packets counter accept
+        icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem, nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } counter accept
+        icmpv6 type echo-request limit rate 5/second burst 10 packets counter accept
+        meta nfproto ipv4 iifname "eth0" tcp dport @public_tcp_ports counter accept
+        meta nfproto ipv4 iifname "eth0" tcp dport @temporary_public_tcp_ports counter accept
+        meta nfproto ipv4 iifname "eth0" udp dport @public_udp_ports counter accept
+        meta nfproto ipv4 iifname "eth0" udp dport @temporary_public_udp_ports counter accept
+        iifname "awg0" ip saddr 10.20.0.0/24 ip daddr 10.20.0.1 tcp dport @awg_tcp_ports counter accept
+        iifname "awg0" ip saddr 10.20.0.0/24 ip daddr 10.20.0.1 tcp dport @temporary_awg_tcp_ports counter accept
+        iifname "awg0" ip saddr 10.20.0.0/24 ip daddr 10.20.0.1 udp dport @awg_udp_ports counter accept
+        iifname "awg0" ip saddr 10.20.0.0/24 ip daddr 10.20.0.1 udp dport @temporary_awg_udp_ports counter accept
+        iifname "awg0" ip saddr 10.20.0.0/24 ip daddr 10.20.0.1 icmp type echo-request counter accept
+    }
+}

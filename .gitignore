@@ -1,0 +1,53 @@
+# 本地订阅和密钥材料
+shared_file.yaml
+clash-inputs.json
+subscription-rules.json
+clash_skeleton.private.yaml
+.env
+*.key
+*.pem
+
+# 运行时和备份文件
+*.log
+*.bak
+*.bak.*
+__pycache__/
+*.pyc
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 可复现构建产物
+dist/
+
+# Private working notes and local runtime data
+.scratch/
+.private/
+CONTEXT.md
+docs/firewall-plan.md
+.env.*
+*.sqlite3
+*.sqlite3-*
+*.p12
+*.pfx
+*.key.*
+*.pem.*
+.venv/
+venv/
+
+# 项目治理的事件（本机）
+.governance/
+
+# 私有运维仓库的本地检出
+/ops/
+
+# 电脑版 App 仓库的本地检出
+/app/
+
+# Go 编出来的命令行程序（在 client 下 go build ./cmd/... 会落在这里；审查 B2 误提交过一回）
+/client/moonsage
+/client/moonsaged
+/client/z9lab
+# GOOS=windows 编出来的（moonsage.exe、moonsaged.exe、z9lab.exe；审查二轮低 6）
+/client/*.exe

@@ -1,0 +1,53 @@
+[Unit]
+Description=server-kit 线路上报口（客户端经 AWG 隧道报线路状态、取设备视图）
+After=network-online.target awg-quick@@AWG_IFACE@.service server-kit-agent.socket server-kit-client-facts.service
+Wants=network-online.target server-kit-client-facts.service
+# 发布退回到没有取数文件的旧代码时不起：旧代码要以 root 读 peers.tsv，这份单元下跑不起来，
+# 不让它每 3 秒重启刷日志（回滚要连单元一起还原，见 X7 的发布说明）
+ConditionPathExists=@APP_DIR@/lib/server_kit_client_facts.py
+
+[Service]
+Type=simple
+# 对全部 AWG 设备开着的口：专用用户、零能力。认身份的登记、核网关的家里网络、设备视图都由
+# server-kit-client-facts.service 写进 /run/server-kit-client-facts（属组给这个用户读），这里不碰 /etc 下的配置，
+# 也够不着管理代理（它的套接字认 uid 0 的全部动作）和代理的状态目录。能写的只有自己的状态目录。端口 9081 不用特权。
+User=server-kit-client-report
+Group=server-kit-client-report
+WorkingDirectory=@APP_DIR@
+StateDirectory=server-kit-client-report
+StateDirectoryMode=0700
+ExecStart=@PYTHON_BIN@ @APP_DIR@/lib/server_kit_client_report.py serve --listen @AWG_IP@ --facts /run/server-kit-client-facts/facts.json --state /var/lib/server-kit-client-report/reports.json
+# 「-」：启动时不在也照起（例：代理的套接字单元还没起），不在就没东西可读；套接字本身也只给 root 和 server-kit-web 组，
+# 而且下面 RestrictAddressFamilies 不给 AF_UNIX，连 Unix 套接字都建不了。/etc/amnezia 里是 AWG 网卡配置（含私钥）。
+InaccessiblePaths=-/run/server-kit -/var/lib/server-kit-agent -/etc/amneziawg -/etc/amnezia -/etc/server-kit -/etc/server-kit-web
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# /proc 里只看得见自己的进程，也看不到 /proc 下进程以外的东西
+ProtectProc=invisible
+ProcSubset=pid
+# 只听 TCP：不给 AF_UNIX（管理代理的套接字、D-Bus、抽象命名空间的套接字都连不上），stdout 是 systemd 起之前接好的
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=multi-user.target

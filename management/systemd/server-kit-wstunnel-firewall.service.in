@@ -1,0 +1,16 @@
+# 由 server-kit update-web 渲染。主机防火墙重载后恢复 wstunnel 公网放行集合；
+# 待确认的高风险事务在开机时一律回滚。
+[Unit]
+Description=server-kit wstunnel 公网防火墙恢复
+After=network-online.target server-kit-firewall.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=@APP_DIR@/server-kit-manager.sh network wstunnel firewall-restore --json
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

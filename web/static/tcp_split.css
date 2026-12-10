@@ -1,0 +1,266 @@
+.tcp-split-pill.is-success { color: var(--success-text); background: #53a67712; border-color: #53a67744; }
+.tcp-split-pill.is-danger { color: var(--danger-text); background: #d54f6012; border-color: #d54f6044; }
+.tcp-split-pill.is-warning { color: var(--warning-text); background: #ba841015; border-color: #ba841044; }
+.tcp-split-pill.is-neutral { color: var(--muted); background: var(--surface-soft); border-color: var(--line); }
+.tcp-split-link { color: var(--accent-text); text-decoration: underline; text-decoration-color: var(--accent-border-strong); text-underline-offset: .2em; }
+.tcp-split-link:hover { text-decoration-color: currentColor; }
+.alert .tcp-split-link { color: inherit; text-decoration-color: currentColor; }
+.tcp-split-alert p { margin: 0; }
+.tcp-split-alert .command-block { margin-top: .65rem; }
+.tcp-split-state { display: grid; justify-items: start; gap: .5rem; margin-top: 1rem; }
+.tcp-split-state h2, .tcp-split-state p { margin: 0; }
+.tcp-split-state p { max-width: 46rem; font-size: .82rem; line-height: 1.65; }
+.tcp-split-state .secondary-button { margin-top: .4rem; }
+.tcp-split-refresh { display: grid; justify-items: end; gap: .35rem; }
+.tcp-split-refresh small { color: var(--muted); font-size: .7rem; }
+.tcp-split-overview .fact-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.tcp-split-overview .fact-grid dd small { display: block; margin-top: .3rem; color: var(--muted); font-size: .72rem; font-weight: 500; line-height: 1.5; }
+.tcp-split-overview .fact-grid > .is-success dd { color: var(--success-text); }
+.tcp-split-overview .fact-grid > .is-warning { border-color: #ba841044; }
+.tcp-split-overview .fact-grid > .is-warning dd { color: var(--warning-text); }
+.tcp-split-overview .fact-grid > .is-danger { border-color: #d54f6044; }
+.tcp-split-overview .fact-grid > .is-danger dd { color: var(--danger-text); }
+.tcp-split-rule.is-degraded { border-color: #d54f6055; }
+.tcp-split-rule:target { border-color: var(--accent-border-strong); box-shadow: 0 0 0 3px var(--accent-soft); }
+.tcp-split-rule.is-disabled:focus-within, .tcp-split-rule.is-disabled:has(details[open]), .tcp-split-rule.is-disabled:target { opacity: 1; }
+.airport-card-head .tcp-split-route { color: var(--text); font: 500 .82rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.tcp-split-checks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .75rem 1rem; margin: 0; padding: .85rem 1.1rem; border-top: 1px solid var(--line); }
+.tcp-split-checks > div { min-width: 0; }
+.tcp-split-checks dt { color: var(--muted); font-size: .68rem; font-weight: 600; }
+.tcp-split-checks dd { display: flex; align-items: flex-start; gap: .4rem; margin: .25rem 0 0; color: var(--text-soft); font-size: .78rem; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.tcp-split-checks dd::before { content: ""; flex: 0 0 auto; width: .4rem; height: .4rem; margin-top: calc((1.45em - .4rem) / 2); border-radius: 50%; background: var(--muted); }
+.tcp-split-checks .is-success dd::before { background: var(--success); }
+.tcp-split-checks .is-warning dd { color: var(--warning-text); }
+.tcp-split-checks .is-danger dd { color: var(--danger-text); }
+.tcp-split-checks .is-warning dd::before, .tcp-split-checks .is-danger dd::before { background: currentColor; }
+.tcp-split-checks .is-neutral dd { color: var(--muted); font-weight: 500; }
+.tcp-split-checks .is-neutral dd::before { opacity: .55; }
+.tcp-split-issues { display: grid; gap: .6rem; padding: .85rem 1.1rem 1rem; border-top: 1px solid var(--line); }
+.tcp-split-issue { min-width: 0; padding: .65rem .8rem; border-left: 2px solid var(--line); border-radius: .3rem; background: var(--surface-soft); }
+.tcp-split-issue.is-warning { border-left-color: var(--warning-text); background: #ba84100d; }
+.tcp-split-issue.is-danger { border-left-color: var(--danger-text); background: #d54f600a; }
+.tcp-split-issue p { margin: 0; color: var(--text-soft); font-size: .78rem; line-height: 1.6; overflow-wrap: anywhere; }
+.tcp-split-issue.is-warning strong { color: var(--warning-text); }
+.tcp-split-issue.is-danger strong { color: var(--danger-text); }
+.tcp-split-issue .command-block { margin-top: .55rem; }
+.tcp-split-issues > .privacy-note { margin: 0; }
+.tcp-split-route-fields { min-width: 0; margin: 0; padding: .85rem; border: 1px solid var(--line); border-radius: .8rem; }
+.tcp-split-route-fields legend { padding: 0 .35rem; color: var(--muted); font-size: .82rem; font-weight: 700; }
+.tcp-split-route-fields > div { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .8rem; }
+.tcp-split-route-fields label { display: grid; gap: .45rem; min-width: 0; color: var(--muted); font-size: .82rem; font-weight: 700; line-height: 1.5; }
+.tcp-split-route-fields label:nth-of-type(1) { flex: 1.2 1 10.5rem; }
+.tcp-split-route-fields label:nth-of-type(2) { flex: 1.6 1 12rem; }
+.tcp-split-route-fields label:nth-of-type(3) { flex: .8 1 6rem; max-width: 12rem; }
+/* 字段出错时下方多一行提示，所以按顶部对齐；箭头下移一行标签文字（.82rem × 1.5）加标签内间距。 */
+.tcp-split-arrow { display: flex; align-items: center; height: 2.9rem; margin-top: calc(.82rem * 1.5 + .45rem); color: var(--muted); font-size: 1rem; }
+.tcp-split-route-fields > .field-hint { display: block; margin: .65rem 0 0; }
+.tcp-split-route-fields > .form-error { margin-top: .5rem; }
+.tcp-split-form .field-hint { font-weight: 400; }
+.proxy-resource-form.tcp-split-form input:not([type="checkbox"]), .tcp-split-form select, .tcp-split-addon { height: 2.9rem; }
+.proxy-resource-form.tcp-split-form input:not([type="checkbox"]) { padding-block: 0; }
+.tcp-split-addon { display: flex; align-items: stretch; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: .45rem; background: var(--field-bg); }
+.tcp-split-addon:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.tcp-split-addon > span { display: flex; align-items: center; padding-left: .8rem; color: var(--muted); font: 500 .76rem ui-monospace, SFMono-Regular, Consolas, monospace; white-space: nowrap; }
+.proxy-resource-form.tcp-split-form .tcp-split-addon input { flex: 1; min-width: 0; height: auto; padding: 0 .8rem 0 .35rem; border: 0; border-radius: 0; background: transparent; }
+.proxy-resource-form.tcp-split-form .tcp-split-addon input:focus { box-shadow: none; }
+.tcp-split-form select { width: 100%; min-width: 0; margin: 0; padding: 0 2.25rem 0 .8rem; overflow: hidden; border: 1px solid var(--line); border-radius: .45rem; color: var(--text); background-color: var(--field-bg); background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: right 1rem center, right .7rem center; background-size: .3rem .3rem; background-repeat: no-repeat; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; }
+.tcp-split-form select:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+.tcp-split-form > .alert { margin: 0; }
+.tcp-split-form label > .form-error { margin-top: -.2rem; line-height: 1.5; }
+.proxy-resource-form.tcp-split-form [aria-invalid="true"], .tcp-split-addon:has([aria-invalid="true"]) { border-color: var(--danger-text); }
+.tcp-split-busy { display: none; margin: 0; color: var(--accent-text); font-size: .76rem; }
+form[aria-busy="true"] .tcp-split-busy { display: block; }
+.tcp-split-form > .action-button { justify-self: start; }
+.tcp-split-rule .airport-editor-body > .danger-zone { margin: 0 1.1rem; padding: 0 0 .35rem; }
+.tcp-split-rule .airport-editor-body > .danger-zone .privacy-note { margin: 0 0 .65rem; }
+.tcp-split-delete-form { margin: 0 0 .75rem; }
+.tcp-split-empty { display: grid; gap: .4rem; border-style: dashed; background: var(--surface-subtle); }
+.tcp-split-empty p { margin: 0; color: var(--muted); font-size: .8rem; line-height: 1.65; }
+.tcp-split-impact { display: grid; gap: .15rem; margin-top: 0; }
+.tcp-split-confirm .impact-list { margin-top: 0; border-top: 0; }
+.tcp-split-confirm .impact-list div:first-child { padding-top: 0; }
+.tcp-split-confirm .task-stage-list { margin: 1.2rem 0 0; }
+.tcp-split-confirm .privacy-note { margin-top: .75rem; }
+/* 单行命令的代码块比控制台的复制按钮矮，绝对定位的按钮会被 overflow 裁掉，所以改成并排。 */
+@media (min-width: 561px) {
+  .tcp-split-page .command-block { display: flex; align-items: center; gap: .65rem; padding: .4rem .4rem .4rem .9rem; }
+  .tcp-split-page .command-block pre { flex: 1; }
+  .tcp-split-page .command-block .copy-button { position: static; flex: 0 0 auto; }
+}
+@media (max-width: 1200px) {
+  .tcp-split-checks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .tcp-split-refresh { width: 100%; justify-items: start; }
+  .tcp-split-rule .airport-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .tcp-split-checks { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: .8rem 1rem; }
+  .tcp-split-issues { padding: .8rem 1rem .9rem; }
+  .tcp-split-route-fields > div { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .tcp-split-route-fields label:nth-of-type(3) { max-width: none; }
+  .tcp-split-arrow { display: none; }
+  .tcp-split-form > .action-button { justify-self: stretch; }
+}
+/* 公网隧道页复用本文件的检查项、问题和表单样式；以下只补它特有的两处。 */
+.wstunnel-client .command-block pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.proxy-resource-form.tcp-split-form input[readonly] { color: var(--muted); background: var(--surface-soft); cursor: not-allowed; }
+.wstunnel-page .inventory-panel > .tcp-split-checks { border-top: 0; padding: .9rem 0 0; }
+.wstunnel-page .inventory-panel > .tcp-split-issues { margin-top: .9rem; padding: .9rem 0 0; }
+/* 内网访问：用法一行、按设备勾选“谁能用”、高级折叠、确认页的“怎么用”与技术细节、访问总表。 */
+.access-fieldset { display: grid; gap: .75rem; min-width: 0; margin: 0; padding: .85rem; border: 1px solid var(--line); border-radius: .8rem; }
+.access-fieldset legend { padding: 0 .35rem; color: var(--muted); font-size: .82rem; font-weight: 700; }
+.access-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .8rem; }
+.access-row > label { display: grid; flex: 1 1 11rem; gap: .45rem; min-width: 0; color: var(--muted); font-size: .82rem; font-weight: 700; line-height: 1.5; }
+.access-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .6rem; }
+.access-choice { align-items: flex-start; cursor: pointer; }
+.access-choice small { line-height: 1.5; }
+.access-choice:has(input:checked) { border-color: var(--accent-border-strong); background: var(--accent-soft); }
+.proxy-resource-form.tcp-split-form .access-choice input[type="radio"] { flex: 0 0 1.05rem; width: 1.05rem; height: 1.05rem; margin-top: .15rem; padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
+.airport-card-head .tcp-split-usage { color: var(--accent-text); font-size: .78rem; font-weight: 600; }
+.tcp-split-route-fields.wstunnel-target-fields label:nth-of-type(2), .tcp-split-route-fields:not(.wstunnel-target-fields) label:nth-of-type(2) { flex: .9 1 9rem; }
+.tcp-split-route-fields:not(.wstunnel-target-fields) label:nth-of-type(3) { flex: 1.3 1 12rem; max-width: none; }
+.tcp-split-route-fields.wstunnel-target-fields label:nth-of-type(3) { flex: .9 1 9rem; max-width: none; }
+.tcp-split-advanced > summary, .tcp-split-tech > summary { width: fit-content; color: var(--accent-text); cursor: pointer; font-size: .8rem; font-weight: 700; }
+.tcp-split-advanced[open] > label { display: grid; gap: .45rem; margin-top: .7rem; color: var(--muted); font-size: .82rem; font-weight: 700; }
+.tcp-split-usage-box { display: grid; gap: .35rem; margin-top: 1rem; padding: .8rem .95rem; border: 1px solid var(--accent-border-strong); border-radius: .6rem; background: var(--accent-soft); }
+.tcp-split-usage-box p { margin: 0; color: var(--text-soft); font-size: .8rem; line-height: 1.6; overflow-wrap: anywhere; }
+.tcp-split-usage-box code { font-size: .74rem; }
+.tcp-split-usage-box .command-block pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tcp-split-tech { margin-top: .9rem; }
+.tcp-split-tech .impact-list { margin-top: .5rem; }
+.tcp-split-confirm .impact-list .is-emphasis dd { color: var(--warning-text); }
+.wstunnel-typed-confirm { display: grid; flex: 1 1 100%; gap: .4rem; color: var(--danger-text); font-size: .82rem; font-weight: 700; }
+.wstunnel-typed-confirm input { height: 2.6rem; padding: 0 .8rem; border: 1px solid var(--danger-text); border-radius: .45rem; color: var(--text); background: var(--field-bg); }
+.confirm-actions:has(.wstunnel-typed-confirm) { flex-wrap: wrap; }
+.access-table-wrap { overflow-x: auto; }
+.access-table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+.access-table th { padding: .5rem .6rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .7rem; font-weight: 700; text-align: left; white-space: nowrap; }
+.access-table td { padding: .65rem .6rem; border-bottom: 1px solid var(--line); color: var(--text-soft); vertical-align: top; }
+.access-table td small { display: block; margin-top: .2rem; color: var(--muted); font-size: .72rem; overflow-wrap: anywhere; }
+.access-table td strong { color: var(--text); }
+.access-table td:last-child { text-align: right; }
+.access-table .access-protected { color: var(--warning-text); }
+.access-services { margin-top: .2rem; }
+@media (max-width: 720px) {
+  .access-table thead { display: none; }
+  .access-table, .access-table tbody, .access-table tr, .access-table td { display: block; width: 100%; }
+  .access-table tr { padding: .6rem 0; border-bottom: 1px solid var(--line); }
+  .access-table td { padding: .2rem 0; border: 0; }
+  .access-table td:last-child { text-align: left; padding-top: .45rem; }
+}
+.access-table td:last-child .secondary-button { display: inline-flex; width: auto; }
+/* 内网访问架构图：三栏 SVG，线按状态着色；悬停时其余变淡，选中的线加粗，下方展开逐跳说明。 */
+.access-map-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; }
+.access-map-live { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .74rem; }
+.access-map-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 0 var(--success); animation: access-map-pulse 2.4s ease-out infinite; }
+.access-map-live.is-paused .access-map-dot { background: var(--muted); animation: none; }
+.access-map-live.is-failed { color: var(--warning-text); }
+.access-map-live.is-failed .access-map-dot { background: var(--warning-text); animation: none; }
+.access-map-live.is-loading .access-map-dot { opacity: .45; }
+@keyframes access-map-pulse { 0% { box-shadow: 0 0 0 0 #53a67766; } 70% { box-shadow: 0 0 0 .45rem #53a67700; } 100% { box-shadow: 0 0 0 0 #53a67700; } }
+@media (prefers-reduced-motion: reduce) { .access-map-dot { animation: none; } }
+.access-map-alert { margin: .2rem 0 .6rem; padding: .5rem .75rem; border-radius: .45rem; font-size: .78rem; font-weight: 600; }
+.access-map-alert.is-danger { color: var(--danger-text); background: #d54f600f; }
+.access-map-alert.is-warning { color: var(--warning-text); background: #ba84100f; }
+.access-map-scroll { overflow-x: auto; margin: 0 -.2rem; padding: 0 .2rem; }
+.access-map-svg { display: block; width: 100%; min-width: 46rem; height: auto; font-family: inherit; }
+.access-map-svg text { fill: var(--text-soft); font-size: 12px; }
+.map-column { fill: var(--muted) !important; font-size: 11px !important; font-weight: 700; letter-spacing: .04em; }
+.map-host { fill: var(--surface-subtle); stroke: var(--line); stroke-dasharray: 5 4; }
+.map-host-label { fill: var(--text) !important; font-size: 12.5px !important; font-weight: 700; }
+tspan.map-host-note { fill: var(--muted) !important; font-size: 10.5px !important; font-weight: 500; }
+.map-group rect { fill: none; stroke: var(--accent); stroke-opacity: .5; stroke-dasharray: 6 4; }
+.map-group-title { fill: var(--accent-text) !important; font-weight: 700; }
+.map-peer rect { fill: var(--surface-soft); stroke-dasharray: 3 3; }
+.map-peer .map-node-label { font-size: 11.5px !important; font-weight: 600; }
+.map-self rect { fill: var(--surface-soft); stroke: var(--accent); stroke-opacity: .55; }
+.map-port.is-awg text { fill: var(--text) !important; font-weight: 700; }
+.map-lane rect { fill: var(--panel); stroke: var(--line); }
+.map-lane.is-danger rect { stroke: var(--danger-text); }
+.map-lane-title { fill: var(--text) !important; font-weight: 700; }
+.map-lane-subtitle, .map-lane-empty { fill: var(--muted) !important; font-size: 11px !important; }
+.map-node rect { fill: var(--panel); stroke: var(--line); }
+.map-node-label { fill: var(--text) !important; font-weight: 700; }
+.map-node-note, tspan.map-node-note { fill: var(--muted) !important; font-size: 10.5px !important; font-weight: 500; }
+.map-port text { fill: var(--text-soft) !important; font: 500 11.5px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.map-link-line { fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; transition: opacity .15s, stroke-width .15s; }
+.map-link-hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; pointer-events: stroke; }
+.map-link.is-success .map-link-line { stroke: var(--success); }
+.map-link.is-danger .map-link-line { stroke: var(--danger-text); }
+.map-link.is-warning .map-link-line { stroke: var(--warning-text); }
+.map-link.is-off .map-link-line { stroke-dasharray: 4 5; opacity: .6; }
+.map-pill { cursor: pointer; outline: none; }
+.map-pill rect { fill: var(--surface-soft); stroke: var(--line); transition: stroke .15s; }
+.map-pill circle { fill: var(--muted); }
+.map-pill.is-success circle { fill: var(--success); }
+.map-pill.is-danger circle { fill: var(--danger-text); }
+.map-pill.is-danger rect { stroke: var(--danger-text); }
+.map-pill.is-warning circle { fill: var(--warning-text); }
+.map-pill text { fill: var(--text) !important; font: 600 11.5px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.map-pill:focus-visible rect { stroke: var(--accent); stroke-width: 2; }
+.map-carry path { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 3 4; }
+.map-carry path.map-carry-arrow { stroke-dasharray: none; }
+.map-member rect { fill: var(--surface-soft); stroke: var(--accent); stroke-opacity: .7; stroke-dasharray: 3 3; }
+.map-member .map-node-label { fill: var(--accent-text) !important; font-size: 11.5px !important; }
+.map-pill tspan.map-pill-tag { fill: var(--muted) !important; font-weight: 500; }
+/* 悬停或选中一条访问：其余淡出，这一条加粗 */
+.access-map.is-hovering .map-link:not(.is-hover) .map-link-line, .access-map.has-selection:not(.is-hovering) .map-link:not(.is-selected) .map-link-line { opacity: .14; }
+.access-map.is-hovering .map-pill:not(.is-hover), .access-map.has-selection:not(.is-hovering) .map-pill:not(.is-selected) { opacity: .45; }
+.map-link.is-hover .map-link-line, .map-link.is-selected .map-link-line { stroke-width: 4; opacity: 1; }
+.map-pill.is-hover rect, .map-pill.is-selected rect { stroke: var(--accent); stroke-width: 2; }
+.map-source.is-hover rect, .map-source.is-selected rect, .map-port.is-hover text, .map-port.is-selected text { stroke: var(--accent); }
+.map-port.is-hover text, .map-port.is-selected text { fill: var(--accent-text) !important; stroke: none; font-weight: 700; }
+.access-table tr.is-hover td, .access-table tr.is-selected td { background: var(--accent-soft); }
+.access-table tr[data-access-row] { cursor: pointer; }
+.map-entry rect { fill: var(--panel); stroke: var(--accent); stroke-opacity: .55; }
+.map-entry-port { fill: var(--text) !important; font: 700 12.5px ui-monospace, SFMono-Regular, Consolas, monospace !important; }
+.map-entry-state { fill: var(--muted) !important; font-size: 11px !important; font-weight: 600; }
+.map-entry.is-success .map-entry-state { fill: var(--success-text) !important; }
+.map-entry.is-danger .map-entry-state { fill: var(--danger-text) !important; }
+.map-link-line { stroke-linejoin: round; }
+.access-map-detail { margin-top: .8rem; }
+.access-map-hint { margin: 0; padding: .7rem .9rem; border: 1px dashed var(--line); border-radius: .55rem; color: var(--muted); font-size: .8rem; }
+.access-map-card { display: grid; gap: .6rem; padding: .9rem 1rem; border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: .6rem; background: var(--surface-subtle); }
+.access-map-card.is-success { border-left-color: var(--success); }
+.access-map-card.is-danger { border-left-color: var(--danger-text); }
+.access-map-card.is-warning { border-left-color: var(--warning-text); }
+.access-map-card header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.access-map-card header .muted { font-size: .76rem; }
+.access-map-summary { margin: 0; color: var(--text-soft); font-size: .82rem; }
+.access-map-hops { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none; }
+.access-map-hops li { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr) auto; align-items: start; gap: .6rem; padding: .55rem .65rem; border-radius: .45rem; background: var(--panel); }
+.access-map-hops li strong { color: var(--text); font-size: .8rem; overflow-wrap: anywhere; }
+.access-map-hops li p { margin: .15rem 0 0; color: var(--muted); font-size: .74rem; line-height: 1.55; }
+.access-map-step { display: grid; place-items: center; width: 1.45rem; height: 1.45rem; border-radius: 50%; background: var(--surface-soft); color: var(--muted); font-size: .72rem; font-weight: 700; }
+.access-map-hops li.is-success .access-map-step { background: #53a67722; color: var(--success-text); }
+.access-map-hops li.is-danger .access-map-step { background: #d54f6022; color: var(--danger-text); }
+.access-map-hops li.is-warning .access-map-step { background: #ba841022; color: var(--warning-text); }
+.access-map-check { color: var(--muted); font-size: .74rem; font-weight: 600; text-align: right; }
+.access-map-hops li.is-success .access-map-check { color: var(--success-text); }
+.access-map-hops li.is-danger .access-map-check { color: var(--danger-text); }
+.access-map-hops li.is-warning .access-map-check { color: var(--warning-text); }
+.access-map-issues { display: grid; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+.access-map-issues li { padding: .5rem .65rem; border-left: 2px solid var(--danger-text); border-radius: .3rem; background: #d54f600a; color: var(--text-soft); font-size: .78rem; }
+.access-map-issues li.is-warning { border-left-color: var(--warning-text); background: #ba84100d; }
+.access-map-card > .secondary-button { justify-self: start; }
+@media (max-width: 560px) {
+  .access-map-controls { justify-content: flex-start; }
+  .access-map-hops li { grid-template-columns: 1.6rem minmax(0, 1fr); }
+  .access-map-check { grid-column: 2; text-align: left; }
+}
+/* 在家直连：登记表单里几组字段、节点的家里地址表、待确认的网关上报。 */
+.home-lan-form .home-lan-fields > div > label { flex: 1 1 11rem; max-width: none; }
+.home-lan-form .home-lan-fields > .field-hint { margin: .65rem 0 0; }
+.home-lan-form .home-lan-fields > .field-hint:first-of-type:not(:last-child) { margin: 0 0 .65rem; }
+.home-lan-name-row { display: flex; flex-wrap: wrap; gap: .8rem; }
+.home-lan-name-row + .home-lan-name-row { margin-top: .65rem; }
+.home-lan-name-row label { display: grid; flex: 1 1 12rem; gap: .45rem; min-width: 0; color: var(--muted); font-size: .82rem; font-weight: 700; }
+.home-lan-form select { width: 100%; padding: 0 .8rem; color: var(--text); border: 1px solid var(--line); border-radius: .7rem; background: var(--field-bg); }
+.home-lan-nodes td { vertical-align: middle; }
+.home-lan-address { display: block; min-width: 9rem; }
+.home-lan-mac { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.home-lan-pending-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .4rem; }
+.home-lan-pending-actions form { margin: 0; }
+.home-lan-names { margin-top: 1rem; }
+@media (max-width: 720px) {
+  .home-lan-pending-actions { justify-content: flex-start; }
+}

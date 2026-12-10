@@ -1,0 +1,23 @@
+{% comment %}服务设置：没启用时放在页面最上面（第一步），启用后放到最下面。{% endcomment %}
+<section class="inventory-panel wstunnel-settings" aria-labelledby="wstunnel-settings-title">
+  <div class="section-heading"><div><p class="eyebrow">{% if config.enabled %}服务设置{% else %}第一步{% endif %}</p><h2 id="wstunnel-settings-title">{% if not config.enabled %}启用 wstunnel{% elif entry.via_frontdoor %}本机监听端口{% else %}监听端口与加密{% endif %}</h2><p class="muted">{% if config.enabled and entry.via_frontdoor %}调整后会重启 wstunnel，经隧道的连接需要重连；客户端命令不变，但前门要转到新端口（确认页上有步骤）。{% elif config.enabled %}调整后会重启 wstunnel，经隧道的连接需要重连；改端口后客户端要换成新命令。{% elif entry.via_frontdoor %}启用只启动服务；客户端经公网前门 {{ entry.address }} 连进来，然后就能在“客户端能到哪里”里加通道。{% else %}启用只启动服务；下一步在“公网放行”里放行端口，然后就能在“客户端能到哪里”里加通道。{% endif %}</p></div></div>
+  <form class="proxy-resource-form tcp-split-form" method="post" action="{% url 'network-wstunnel-preview' %}">
+    {% csrf_token %}<input type="hidden" name="revision" value="{{ wstunnel.revision }}">
+    <div class="airport-fields">
+      <label>{% if entry.via_frontdoor %}本机监听端口{% else %}公网监听端口{% endif %}<input type="number" name="listen_port" min="1024" max="65535" inputmode="numeric" value="{{ config.listen_port }}" required{% if config.firewall_open %} readonly aria-readonly="true"{% endif %}><small class="field-hint">{% if config.firewall_open %}公网已放行时不能修改端口，先在上方关闭放行。{% elif entry.via_frontdoor %}只在本机用：公网前门按路径密钥转到这里。1024–65535，不能用已占用的 {{ reserved_ports }}。{% else %}1024–65535，不能用已占用的 {{ reserved_ports }}。{% endif %}</small></label>
+    </div>
+    {% if entry.via_frontdoor %}
+    {% if config.tls_enabled %}<input type="hidden" name="tls_enabled" value="on">{% endif %}
+    {% else %}
+    <label class="toggle-row"><input type="checkbox" name="tls_enabled"{% if config.tls_enabled %} checked{% endif %}><span><strong>使用 TLS（wss）</strong><small>需要先在主机的 /etc/server-kit/wstunnel.d/ 放好 tls.crt 和 tls.key。</small></span></label>
+    {% endif %}
+    {% if config.enabled %}
+    <button class="action-button" name="operation" value="configure" type="submit">预览调整</button>
+    {% else %}
+    <button class="action-button" name="operation" value="enable" type="submit">预览启用</button>
+    {% endif %}
+  </form>
+  {% if config.enabled %}
+  <details class="danger-zone"><summary>停用 wstunnel</summary><p class="privacy-note">停用会停止服务{% if not entry.via_frontdoor %}并关闭公网放行{% endif %}，经隧道接入的 VPN 和所有经隧道接入的设备会一直断，直到重新启用；通道配置保留。确认页上要输入“停用”才能确认。</p><form method="post" action="{% url 'network-wstunnel-preview' %}">{% csrf_token %}<input type="hidden" name="revision" value="{{ wstunnel.revision }}"><input type="hidden" name="operation" value="disable"><button class="copy-button danger-quiet" type="submit">预览停用</button></form></details>
+  {% endif %}
+</section>

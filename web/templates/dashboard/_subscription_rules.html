@@ -1,0 +1,61 @@
+<section id="subscription-rules" class="inventory-panel subscription-rules" data-subscription-rules data-inline-key="subscription-rules" data-rules-ready="{% if subscription_rules_error %}false{% else %}true{% endif %}">
+  <div class="section-heading"><div><p class="eyebrow">CLASH / STASH</p><h2>订阅规则</h2></div><span class="stage-badge">私有设置</span></div>
+  {% if subscription_rules_error %}
+  <div class="alert danger" role="alert">暂时无法读取规则，已禁止覆盖。现有规则不会清除。</div><a class="secondary-button" href="{% url 'network-subscription-rules' %}">重新加载</a>
+  {% else %}
+  <p class="muted">规则用于客户端档案和订阅，独立保存在 VPS，重新克隆、升级不会覆盖，不进入 Git 仓库。</p>
+  {% if network.writes_enabled and request.user.is_superuser or network.writes_enabled and request.user.is_staff %}
+  <form method="post" action="{% url 'network-subscription-rules-preview' %}" data-rules-form>
+    {% csrf_token %}<input type="hidden" name="rules_present" value="1"><input type="hidden" name="route_rules_present" value="1"><input type="hidden" name="expected_revision" value="{{ subscription_rules.revision }}">
+    {% with settings=subscription_rules.connection %}
+    <fieldset class="subscription-rule-group">
+      <legend>联网预设与解析器</legend>
+      <input type="hidden" name="connection_present" value="1">
+      <label>联网预设
+        <select name="preset"><option value="domestic">国内跨境</option><option value="international"{% if settings.preset == "international" %} selected{% endif %}>国际通用</option></select>
+      </label>
+      <details>
+        <summary>自定义 DoH 和 STUN</summary>
+        <p class="privacy-note">DoH 地址用空格或换行分隔，留空使用预设。客户端档案使用 IPv4 HTTPS JSON 查询入口。</p>
+        <label>客户端档案 DoH<textarea name="profile_doh" rows="2" spellcheck="false">{{ settings.profile_doh|join:" " }}</textarea></label>
+        <label>Clash 直连 DoH<textarea name="doh_direct" rows="2" spellcheck="false">{{ settings.clash_doh.DIRECT|join:" " }}</textarea></label>
+        <label>Clash 代理 DoH<textarea name="doh_proxy" rows="2" spellcheck="false">{{ settings.clash_doh.PROXY|join:" " }}</textarea></label>
+        <label>Clash VPS 资源 DoH<input name="doh_mid" value="{{ settings.clash_doh.MID|join:' ' }}" spellcheck="false"></label>
+        <label>P2P STUN<textarea name="stun" rows="2" spellcheck="false" placeholder="stun.example.net:3478">{{ settings.stun|join:" " }}</textarea></label>
+        <label class="check-row"><input type="checkbox" name="stun_custom" value="1"{% if 'stun' in settings %} checked{% endif %}>使用自定义 STUN 列表。勾选并留空可关闭公网 STUN。</label>
+      </details>
+    </fieldset>
+    {% endwith %}
+    <fieldset class="subscription-rule-group"><legend>站点分流</legend><p class="privacy-note">站点的流量和 DNS 走同一路径。选择代理时沿用该节点的出口。指定节点的规则优先于全部节点，保护路由和拦截仍优先。</p>
+      <div data-rule-list="route">{% for rule in subscription_rules.route_rules %}{% include "dashboard/_subscription_rule_row.html" with kind="route" rule=rule row_index=forloop.counter0 %}{% empty %}<p class="subscription-rule-empty" data-rule-empty>还没有站点分流规则。</p>{% endfor %}</div>
+      <button class="copy-button" type="button" data-rule-add="route" hidden>＋ 添加站点分流规则</button>
+    </fieldset>
+    <fieldset class="subscription-rule-group"><legend>指定直连</legend><p class="privacy-note">匹配的流量不走代理；不会自动改变它的 DNS 路径。</p>
+      <div data-rule-list="direct">{% for rule in subscription_rules.direct_rules %}{% include "dashboard/_subscription_rule_row.html" with kind="direct" rule=rule %}{% empty %}<p class="subscription-rule-empty" data-rule-empty>还没有指定直连规则。</p>{% endfor %}</div>
+      <button class="copy-button" type="button" data-rule-add="direct" hidden>＋ 添加直连规则</button>
+    </fieldset>
+    <fieldset class="subscription-rule-group"><legend>指定拦截</legend><p class="privacy-note">匹配的连接直接拒绝（REJECT），优先于指定直连；不能拦节点入口、资源下载和内网通道。</p>
+      <div data-rule-list="reject">{% for rule in subscription_rules.reject_rules %}{% include "dashboard/_subscription_rule_row.html" with kind="reject" rule=rule %}{% empty %}<p class="subscription-rule-empty" data-rule-empty>还没有指定拦截规则。</p>{% endfor %}</div>
+      <button class="copy-button" type="button" data-rule-add="reject" hidden>＋ 添加拦截规则</button>
+    </fieldset>
+    <fieldset class="subscription-rule-group"><legend>指定 DNS</legend><p class="privacy-note">指定解析服务器，最多 4 个地址。下方选择只改变 DNS 查询路径，不改变网站流量。</p>
+      <div data-rule-list="dns">{% for rule in subscription_rules.dns_rules %}{% include "dashboard/_subscription_rule_row.html" with kind="dns" rule=rule %}{% empty %}<p class="subscription-rule-empty" data-rule-empty>还没有自定义 DNS 规则，其余域名沿用现有策略。</p>{% endfor %}</div>
+      <button class="copy-button" type="button" data-rule-add="dns" hidden>＋ 添加 DNS 规则</button>
+    </fieldset>
+    <div class="subscription-rules-footer"><div><p class="privacy-note">保存后请在客户端刷新订阅和档案。离线设备需重新下载档案并导入。</p><span data-rules-feedback role="status" aria-live="polite">可一起编辑多条，统一预览后保存。</span></div><button class="action-button" type="submit" data-rules-save>预览并保存</button></div>
+    <noscript><p class="alert neutral">请启用 JavaScript 以添加或删除规则；已有规则仍可编辑并提交预览。</p></noscript>
+  </form>
+  <template data-rule-template="route">{% include "dashboard/_subscription_rule_row.html" with kind="route" row_index="new" %}</template>
+  <template data-rule-template="direct">{% include "dashboard/_subscription_rule_row.html" with kind="direct" %}</template>
+  <template data-rule-template="reject">{% include "dashboard/_subscription_rule_row.html" with kind="reject" %}</template>
+  <template data-rule-template="dns">{% include "dashboard/_subscription_rule_row.html" with kind="dns" %}</template>
+  {% else %}
+  <div class="subscription-rules-readonly">
+    <section><h3>站点分流</h3>{% for rule in subscription_rules.route_rules %}<article><strong>{{ rule.value }}</strong><small>{% if rule.match == 'suffix' %}域名及子域名{% else %}完整域名{% endif %} · {% if rule.route == 'MID' %}VPS{% elif rule.route == 'DIRECT' %}直连{% else %}代理{% endif %} · {% if rule.nodes %}{{ rule.nodes|join:'、' }}{% else %}全部节点{% endif %}</small></article>{% empty %}<p class="privacy-note">尚无规则</p>{% endfor %}</section>
+    <section><h3>指定直连</h3>{% for rule in subscription_rules.direct_rules %}<article><strong>{{ rule.value }}</strong><small>{% if rule.match == 'suffix' %}域名及子域名{% elif rule.match == 'cidr' %}IP 网段{% else %}完整域名{% endif %} · 直连</small></article>{% empty %}<p class="privacy-note">尚无规则</p>{% endfor %}</section>
+    <section><h3>指定拦截</h3>{% for rule in subscription_rules.reject_rules %}<article><strong>{{ rule.value }}</strong><small>{% if rule.match == 'suffix' %}域名及子域名{% elif rule.match == 'cidr' %}IP 网段{% else %}完整域名{% endif %} · 拦截</small></article>{% empty %}<p class="privacy-note">尚无规则</p>{% endfor %}</section>
+    <section><h3>指定 DNS</h3>{% for rule in subscription_rules.dns_rules %}<article><strong>{{ rule.value }}</strong><small>{% if rule.match == 'suffix' %}域名及子域名{% else %}完整域名{% endif %} · {% if rule.route == 'DIRECT' %}本机直连{% elif rule.route == 'MID' %}走 VPS（MID）{% else %}走出口{% endif %}</small><code>{{ rule.servers|join:' · ' }}</code>{% include "dashboard/_subscription_dns_path.html" %}</article>{% empty %}<p class="privacy-note">尚无规则</p>{% endfor %}</section>
+  </div><p class="privacy-note">当前为只读模式；仅影响生成的 Clash / Stash 订阅。</p>
+  {% endif %}
+  {% endif %}
+</section>

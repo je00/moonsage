@@ -1,0 +1,22 @@
+{% comment %}新增和修改共用的通道目标字段；form 来自 wstunnel_views._form_state。目标先在下拉里选，选“其他地址”才手填。{% endcomment %}
+<fieldset class="tcp-split-route-fields wstunnel-target-fields">
+  <legend>转到哪里</legend>
+  <div>
+    <label>转到哪台设备<select name="target_choice" data-wstunnel-target{% if form.errors.target_host %} aria-invalid="true"{% endif %}>
+      <option value=""{% if not form.target_choice %} selected{% endif %} disabled>选择设备</option>
+      <option value="local"{% if form.target_choice == "local" %} selected{% endif %}>本机（这台服务器上的服务）</option>
+      {% for peer in peers %}<option value="{{ peer.address }}"{% if form.target_choice == peer.address %} selected{% endif %}>{{ peer.name }}（{{ peer.address }}）</option>{% endfor %}
+      <option value="other"{% if form.target_choice == "other" %} selected{% endif %}>其他地址…</option>
+    </select>{% if form.errors.target_host %}<small class="form-error">{{ form.errors.target_host }}</small>{% endif %}</label>
+    <label>那台设备上的端口<input type="number" name="target_port" min="1" max="65535" inputmode="numeric" value="{{ form.values.target_port }}" placeholder="例如 22（SSH）" required{% if form.errors.target_port %} aria-invalid="true"{% endif %}>{% if form.errors.target_port %}<small class="form-error">{{ form.errors.target_port }}</small>{% endif %}</label>
+    <label>协议<select name="protocol" required{% if form.errors.protocol %} aria-invalid="true"{% endif %}><option value="tcp"{% if form.values.protocol == "tcp" %} selected{% endif %}>TCP（SSH、网页等）</option><option value="udp"{% if form.values.protocol == "udp" %} selected{% endif %}>UDP（AWG 等）</option></select>{% if form.errors.protocol %}<small class="form-error">{{ form.errors.protocol }}</small>{% endif %}</label>
+  </div>
+  <details class="tcp-split-advanced"{% if form.other_open %} open{% endif %}><summary>其他地址</summary>
+    <label>主机名或 IPv4<input name="target_host" maxlength="253" value="{% if form.target_choice == 'other' %}{{ form.values.target_host }}{% endif %}" placeholder="例如 node.example.net" autocomplete="off" spellcheck="false"><small class="field-hint">只在上面的下拉里没有时才填，并且要先在“转到哪台设备”里选“其他地址…”。目标从这台服务器发起连接。</small></label>
+  </details>
+  <small class="field-hint">协议、设备和端口的组合不能和别的通道重复。</small>
+</fieldset>
+<fieldset class="tcp-split-route-fields wstunnel-local-fields">
+  <legend>客户端那边</legend>
+  <label>客户端本地端口（可选）<input type="number" name="local_port" min="1" max="65535" inputmode="numeric" value="{{ form.values.local_port }}" placeholder="留空自动分配"{% if form.errors.local_port %} aria-invalid="true"{% endif %}>{% if form.errors.local_port %}<small class="form-error">{{ form.errors.local_port }}</small>{% endif %}<small class="field-hint">跑隧道客户端的那台设备上，用它自己的 127.0.0.1:这个端口 连这条通道（AWG 通道就是 AWG 配置里的 Endpoint）。要和那台设备上实际跑的客户端命令一致；1024 以下的端口要客户端有权限（例如以 root 跑）。同协议的通道不能重复，留空时{% if item %}沿用现在的{% else %}自动分配{% endif %}。只改客户端命令：这台 VPS 不重启，已经在跑的客户端照旧，换了端口要在那台设备上换成新命令。</small></label>
+</fieldset>

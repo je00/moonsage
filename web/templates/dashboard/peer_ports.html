@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}节点互访端口 · moonsage{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'tcp_split.css' %}">{% endblock %}
+
+{% block body %}
+<div class="app-shell">
+  {% include "dashboard/_navigation.html" %}
+  <main id="main-content" tabindex="-1" class="content detail-content tcp-split-page access-page peer-ports-page">
+    <header class="page-header detail-header">
+      <div><a class="back-link" href="{% url 'network-access' %}">← 内网访问</a><p class="eyebrow">内网访问 · AWG 设备之间</p><h1>节点互访端口</h1><p class="muted">UU 远程这类远控软件会把对方的 AWG 地址（10.20.0.x）当成局域网直连，流量要绕到 VPS 再回来，延时翻倍。它们直连用的是系统临时分配的高位端口，正常的内网服务（SSH、网页、远程桌面……）用固定端口。开启下面的开关后，VPS 拒绝 AWG 设备之间新建到临时端口的连接，远控软件就会改走国内线路。</p></div>
+      <span class="stage-badge" data-peer-ports-state="{{ summary.label }}">{{ summary.label }}</span>
+    </header>
+    {% include "dashboard/_messages.html" %}
+    {% if error %}
+    <div class="alert danger" role="alert">{{ error }}</div>
+    <section class="empty-state tcp-split-state">
+      <h2>无法加载当前状态</h2>
+      <p class="muted">读取失败不会改变任何配置，拦截照原样生效或不生效。</p>
+      <a class="secondary-button" href="{% url 'network-peer-ports' %}">重新加载</a>
+    </section>
+    {% elif status %}
+    {% if status.error %}<div class="alert warning" role="status">部分状态读不到：{{ status.error }}</div>{% endif %}
+    <section class="inventory-panel tcp-split-overview" aria-labelledby="peer-ports-state-title">
+      <div class="section-heading"><div><p class="eyebrow">现在的状态</p><h2 id="peer-ports-state-title">{{ summary.label }}</h2><p class="muted">{{ summary.text }}</p></div><div class="tcp-split-refresh"><a class="secondary-button compact-button" href="{% url 'network-peer-ports' %}">重新检测</a></div></div>
+      <dl class="fact-grid">
+        <div class="is-{% if status.enabled %}warning{% else %}neutral{% endif %}"><dt>访问策略里的开关</dt><dd>{% if status.enabled %}开启{% else %}关闭{% endif %}<small>保存在 VPS 的 AWG 访问策略里，重装、重启后照样生效</small></dd></div>
+        <div class="is-{% if status.active is None %}neutral{% elif status.active == status.enabled %}success{% else %}danger{% endif %}"><dt>VPS 防火墙里的规则</dt><dd>{% if status.active is None %}读不到{% elif status.active %}在拦 {{ low }}–{{ high }}{% else %}没有{% endif %}<small>{% if status.active is None %}这次读不到，没法和开关核对{% elif status.active == status.enabled %}和开关一致{% else %}和开关不一致：把开关切换一次再切回来会重新加载规则{% endif %}</small></dd></div>
+        <div class="is-{% if status.blocked %}warning{% else %}neutral{% endif %}"><dt>已拦截</dt><dd>{% if status.blocked is None %}{% if status.active %}读不到{% else %}—{% endif %}{% else %}{{ status.blocked }} 次{% endif %}<small>从规则上次加载算起，按包计，含对方的重试</small></dd></div>
+      </dl>
+    </section>
+
+    <section class="inventory-panel" aria-labelledby="peer-ports-recent-title">
+      <div class="section-heading"><div><p class="eyebrow">最近 24 小时 · {{ recent|length }} 条</p><h2 id="peer-ports-recent-title">最近被拦的连接</h2><p class="muted">每分钟最多记 6 条，不是每一次都有记录。某个服务连不上时，先看这里有没有它的端口。</p></div></div>
+      {% if recent %}
+      <div class="access-table-wrap"><table class="access-table">
+        <thead><tr><th scope="col">时间</th><th scope="col">谁发起</th><th scope="col">连谁</th><th scope="col">端口</th></tr></thead>
+        <tbody>{% for item in recent %}<tr data-peer-ports-block>
+          <td><time data-local-time datetime="{{ item.at }}">{{ item.at }}</time></td>
+          <td><strong>{{ item.source_name|default:item.source }}</strong>{% if item.source_name %}<small>{{ item.source }}</small>{% endif %}</td>
+          <td><strong>{{ item.target_name|default:item.target }}</strong>{% if item.target_name %}<small>{{ item.target }}</small>{% endif %}</td>
+          <td>{{ item.protocol|default:"?" }} {{ item.port }}</td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}
+      <p class="empty-state compact-empty">{% if status.enabled %}最近 24 小时没有被拦的连接。{% else %}开关关闭时不拦，也就没有记录。{% endif %}</p>
+      {% endif %}
+    </section>
+
+    <section class="inventory-panel" aria-labelledby="peer-ports-scope-title">
+      <div class="section-heading"><div><p class="eyebrow">开启后</p><h2 id="peer-ports-scope-title">拦什么、不拦什么</h2></div></div>
+      <ul class="privacy-note">
+        <li><strong>拦：</strong>AWG 设备之间新建的、目标端口在 {{ low }}–{{ high }} 的 TCP 和 UDP 连接。发起连接的一方马上失败（TCP 收到“连接被拒绝”，UDP 收到“被管理员禁止”），不用干等超时。</li>
+        <li><strong>不拦：</strong>已经建立的连接；连 VPS 自己的服务（SSH、面板、mosh）；走 VLESS 的手机；设备之间的固定端口（22、80、443、3389、445 等）；在「内网节点」里给受限节点明确授权过的端口。</li>
+        <li><strong>会受影响的：</strong>设备之间用这些就会连不上——mosh（UDP 60000–61000）、FTP 被动模式的数据连接、Windows 远程管理（RPC/WMI）的动态端口、开在 {{ low }} 以上的自建服务、别的远控/P2P 软件的内网直连。连 VPS 本身的 mosh 不受影响。处理办法：把服务改到 {{ low }} 以下的固定端口；或者在「内网节点」把发起方设成受限节点、给它明确授权这个端口（注意：受限后这台设备没授权的设备间访问都会被拦，要把它要用的都授权上）；或者关掉这个开关。</li>
+        <li><strong>Linux 设备：</strong>Linux 的临时端口从 32768 开始，32768–{{ low|add:"-1" }} 这一段不在拦截范围内。</li>
+      </ul>
+    </section>
+
+    <section class="inventory-panel" aria-labelledby="peer-ports-switch-title">
+      <div class="section-heading"><div><p class="eyebrow">开关</p><h2 id="peer-ports-switch-title">{% if status.enabled %}关闭拦截{% else %}开启拦截{% endif %}</h2><p class="muted">{% if status.enabled %}关闭后设备之间的临时端口恢复放行，远控软件又可能经 VPS 绕路直连。{% else %}开启后远控软件不能再经 AWG 直连；先预览，确认后才会改。{% endif %} 只重写访问策略、重新加载 VPS 防火墙规则，不重启 AWG，现有连接不断。</p></div></div>
+      {% if blocker %}<div class="alert {% if request.user.is_superuser %}warning{% else %}neutral{% endif %}" role="status">{{ blocker }}</div>{% endif %}
+      {% if can_change %}
+      <form method="post" action="{% url 'network-peer-ports-preview' %}">{% csrf_token %}<input type="hidden" name="operation" value="{{ operation }}">
+        <button class="action-button{% if status.enabled %} danger-button{% endif %}" type="submit">{% if status.enabled %}预览关闭{% else %}预览开启{% endif %}</button>
+      </form>
+      {% endif %}
+    </section>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

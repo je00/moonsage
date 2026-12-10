@@ -1,0 +1,6 @@
+{% comment %}安全事务页 wstunnel 公网放行卡片{% endcomment %}
+<p class="muted">{{ card.text }}配置与状态见 <a href="{% url 'network-wstunnel' %}#wstunnel-firewall">wstunnel 配置</a>。</p>
+<dl class="fact-grid compact-grid">{% for label, value in card.rows %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
+{% if card.blockers %}
+<ul class="verification-list">{% for blocker in card.blockers %}<li>{{ blocker.text }}{% if blocker.link %} <a href="{% url 'network-wstunnel' %}">前往公网隧道</a>{% endif %}</li>{% endfor %}</ul>
+{% endif %}

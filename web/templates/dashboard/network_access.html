@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}内网访问 · moonsage{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'tcp_split.css' %}"><script src="{% static 'access_map.js' %}" defer></script>{% endblock %}
+
+{% block body %}
+<div class="app-shell">
+  {% include "dashboard/_navigation.html" %}
+  <main id="main-content" tabindex="-1" class="content detail-content tcp-split-page access-page">
+    <header class="page-header detail-header">
+      <div><p class="eyebrow">谁 → 访问什么 → 怎么连</p><h1>内网访问</h1><p class="muted">让连不上 AWG 的设备（比如出站 UDP 被封的设备）经 <a href="{% url 'network-wstunnel' %}">公网隧道</a> 用上内网服务（SSH、网页、远程桌面……），包括 AWG VPN 本身。能连 AWG 的设备之间互相访问不经过这里：到 <a href="{% url 'network-nodes' %}">内网节点</a> 开权限，直接连对方的 AWG 地址。</p></div>
+    </header>
+    {% include "dashboard/_messages.html" %}
+    {% if ws_error %}<div class="alert warning" role="status">{{ ws_error }}；下面的列表可能不全。<a class="tcp-split-link" href="{% url 'network-wstunnel' %}">打开公网隧道页查看</a></div>{% endif %}
+
+    <section class="inventory-panel tcp-split-overview" aria-labelledby="access-overview-title">
+      <div class="section-heading"><div><p class="eyebrow">概况</p><h2 id="access-overview-title">现在的状态</h2></div><div class="tcp-split-refresh"><a class="secondary-button compact-button" href="{% url 'network-access' %}">重新检测</a></div></div>
+      <dl class="fact-grid">
+        <div class="is-{% if ws_summary.enabled and ws_summary.entry.reachable %}success{% elif ws_summary.enabled %}warning{% else %}neutral{% endif %}"><dt>经公网隧道（wstunnel）</dt><dd>{% if ws_summary.enabled %}{{ ws_summary.channels }} 条通道 · {% if ws_summary.entry.via_frontdoor %}客户端连 {{ ws_summary.entry.url }}{% elif ws_summary.entry.reachable %}公网已放行{% else %}公网未放行{% endif %}{% else %}未启用{% endif %}<small>{% if ws_summary.enabled %}{{ ws_summary.connections }} 条隧道连接 · {% if ws_summary.hot_reload %}改通道不重启{% else %}下次改通道会重启一次{% endif %} · {% endif %}<a class="tcp-split-link" href="{% url 'network-wstunnel' %}">管理…</a></small></dd></div>
+        <div class="is-{% if passthrough_count %}success{% else %}neutral{% endif %}"><dt>按域名直通（公网 443）</dt><dd>{% if passthrough_count is None %}读不到{% elif passthrough_count %}{{ passthrough_count }} 个域名直通到 AWG 设备{% else %}没有{% endif %}<small>别的子域名不在 VPS 解开、原样转到 AWG 上的服务 · <a class="tcp-split-link" href="{% url 'network-passthrough' %}">管理…</a></small></dd></div>
+        <div class="is-neutral"><dt>AWG 设备之间</dt><dd>{{ awg_devices }} 台 AWG 设备 · 按权限直连<small>不经过这一页 · <a class="tcp-split-link" href="{% url 'network-nodes' %}">到内网节点开权限…</a></small></dd></div>
+        <div class="is-{{ peer_ports.tone }}" data-peer-ports-summary><dt>设备之间的临时端口（49152–65535）</dt><dd>{{ peer_ports.short }} · {{ peer_ports.label }}<small>{{ peer_ports.text }} · <a class="tcp-split-link" href="{% url 'network-peer-ports' %}">查看与开关…</a></small></dd></div>
+      </dl>
+    </section>
+
+    <section id="access-map" class="inventory-panel access-map" aria-labelledby="access-map-title" data-access-map data-map-endpoint="{% url 'network-access-map' %}" data-refresh-seconds="{{ map_refresh_seconds }}">
+      <div class="section-heading">
+        <div><p class="eyebrow">架构图 · 实时</p><h2 id="access-map-title">流量怎么走</h2><p class="muted">左边是跑隧道客户端的设备，中间是这台 VPS 上的公网隧道入口和各条通道，右边是 AWG 内网里的设备和端口。awg 通道把客户端的 AWG 接到 VPS 上的 AWG 服务端，连上之后客户端也成了 AWG 内网的一员（虚线）。127.0.0.1 在左边指客户端那台设备自己，在通道里指 VPS 自己（画在中间的方框里）。绿色正常、红色有问题、黄色要留意、灰色虚线已停用。</p></div>
+        <div class="access-map-controls">
+          <span class="access-map-live" data-map-status aria-live="polite"><span class="access-map-dot" aria-hidden="true"></span><span data-map-status-text>检测于 <time data-local-time datetime="{{ map_generated_at }}">{{ map_generated_at }}</time></span></span>
+          <button class="secondary-button compact-button" type="button" data-map-toggle hidden>暂停刷新</button>
+          <button class="secondary-button compact-button" type="button" data-map-refresh hidden>立即刷新</button>
+        </div>
+      </div>
+      {% include "dashboard/_access_map.html" %}
+    </section>
+
+    <section class="inventory-panel" aria-labelledby="access-list-title">
+      <div class="section-heading"><div><p class="eyebrow">现有的访问 · {{ rows|length }} 条</p><h2 id="access-list-title">谁能用到什么</h2><p class="muted">每一行是一条隧道通道或一条按域名直通：点“管理…”到对应的页面修改（隧道通道在公网隧道页，直通在按域名直通页）。</p></div></div>
+      {% if rows %}
+      <div class="access-table-wrap"><table class="access-table">
+        <thead><tr><th scope="col">谁</th><th scope="col">访问什么</th><th scope="col">怎么连</th><th scope="col">状态</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead>
+        <tbody>{% for row in rows %}<tr data-access-row="{{ row.key }}">
+          <td>{{ row.who }}</td>
+          <td><strong>{{ row.target }}</strong> · {{ row.service }}<small>{{ row.name }}</small></td>
+          <td>{{ row.route }}<small>{{ row.how }}</small></td>
+          <td><span class="status-pill tcp-split-pill is-{{ row.tone }}">{{ row.state }}</span>{% if row.protected %}<small class="access-protected">隧道 VPN · 受保护</small>{% endif %}</td>
+          <td><a class="secondary-button compact-button" href="{{ row.link }}">管理…</a></td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}
+      <p class="empty-state compact-empty">还没有任何访问。用下面的向导新增第一条。</p>
+      {% endif %}
+    </section>
+
+    {% if can_change %}
+    <section id="access-wizard" class="inventory-panel access-wizard" aria-labelledby="access-wizard-title">
+      <div class="section-heading"><div><p class="eyebrow">新增</p><h2 id="access-wizard-title">开放一个内网服务</h2><p class="muted">选一台设备上的一个服务，加一条公网隧道通道：{% if ws_summary.hot_reload %}wstunnel 自动重新加载、不重启{% else %}这一次会重启一次 wstunnel，经隧道接入的 VPN 断几秒{% endif %}，客户端本地端口自动分配，客户端要换成新命令。下一步是 root 的实时影响预览，确认后才执行。对方连得上 AWG 的话不用加通道，到 <a href="{% url 'network-nodes' %}">内网节点</a> 开权限就行。{% if not tunnel_ready %}<strong>现在用不了：公网隧道没启用。</strong>{% endif %}</p></div></div>
+      <form class="proxy-resource-form tcp-split-form" method="post" action="{% url 'network-access-preview' %}">
+        {% csrf_token %}
+        {% if wizard.message %}<div class="alert danger" role="alert" tabindex="-1" data-focus-preview>{{ wizard.message }}已填写的内容已保留。</div>{% endif %}
+        <fieldset class="access-fieldset">
+          <legend>哪台设备上的什么服务？</legend>
+          <div class="access-row">
+            <label>设备<select name="target" required{% if wizard.errors.target %} aria-invalid="true"{% endif %}>
+              <option value="" disabled{% if not wizard.values.target %} selected{% endif %}>选择设备</option>
+              {% for peer in peer_choices %}<option value="{{ peer.address }}"{% if wizard.values.target == peer.address %} selected{% endif %}>{{ peer.name }}（{{ peer.address }}）</option>{% endfor %}
+              <option value="local"{% if wizard.values.target == "local" %} selected{% endif %}>这台 VPS 自己</option>
+            </select>{% if wizard.errors.target %}<small class="form-error">{{ wizard.errors.target }}</small>{% endif %}</label>
+            <label>其他端口（选“其他”时填）<input type="number" name="port" min="1" max="65535" inputmode="numeric" value="{{ wizard.values.port }}" placeholder="例如 8080"{% if wizard.errors.port %} aria-invalid="true"{% endif %}>{% if wizard.errors.port %}<small class="form-error">{{ wizard.errors.port }}</small>{% endif %}</label>
+          </div>
+          <div class="access-choices access-services">
+            {% for key, label, port in presets %}<label class="toggle-row access-choice"><input type="radio" name="service" value="{{ key }}"{% if wizard.values.service == key %} checked{% endif %}><span><strong>{{ label }}</strong><small>端口 {{ port }}</small></span></label>{% endfor %}
+            <label class="toggle-row access-choice"><input type="radio" name="service" value="custom"{% if wizard.values.service == "custom" %} checked{% endif %}><span><strong>其他</strong><small>用上面填的端口</small></span></label>
+          </div>
+        </fieldset>
+        <label>名称（可选）<input name="name" maxlength="40" value="{{ wizard.values.name }}" placeholder="留空自动起名，例如 home-nas SSH" autocomplete="off"{% if wizard.errors.name %} aria-invalid="true"{% endif %}>{% if wizard.errors.name %}<small class="form-error">{{ wizard.errors.name }}</small>{% endif %}</label>
+        <p class="tcp-split-busy">正在请 root 核验通道和客户端本地端口，通常需要几秒…</p>
+        <button class="action-button" type="submit"{% if not tunnel_ready %} disabled{% endif %}>预览</button>
+      </form>
+    </section>
+    {% else %}
+    <div class="alert neutral">只有超级管理员可以新增或修改内网访问；当前账号只能查看。</div>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

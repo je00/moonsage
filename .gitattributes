@@ -1,0 +1,9 @@
+*.sh text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+.gitignore text eol=lf
+server-kit text eol=lf
+
+# 项目治理：计划和配置不进发布包
+.governance.json export-ignore
+规划.md export-ignore

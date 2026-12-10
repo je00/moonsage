@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+
+# >>> lib/server_kit_preflight.sh
+# shellcheck shell=bash
+# 安装入口和已安装的命令共用这一套平台预检。
+server_kit_platform_check() (
+  local os_release="${SERVER_KIT_OS_RELEASE:-/etc/os-release}"
+  local dpkg_bin="${SERVER_KIT_DPKG_BIN:-dpkg}"
+  local ip_bin="${SERVER_KIT_IP_BIN:-ip}"
+  local mokutil_bin="${SERVER_KIT_MOKUTIL_BIN:-mokutil}"
+  local systemd_run_dir="${SERVER_KIT_SYSTEMD_RUN_DIR:-/run/systemd/system}"
+  local ID="" VERSION_ID="" architecture="" secure_boot=""
+  if [[ ! -r "${os_release}" ]]; then
+    echo "无法识别操作系统：${os_release}" >&2
+    return 1
+  fi
+  # shellcheck disable=SC1090
+  source "${os_release}" || return 1
+  case "${ID}:${VERSION_ID}" in
+    debian:12|debian:13|ubuntu:22.04|ubuntu:24.04) ;;
+    *) echo "不支持 ${ID:-未知} ${VERSION_ID:-未知}，请用 Debian 12/13 或 Ubuntu 22.04/24.04。" >&2; return 1 ;;
+  esac
+  architecture="$("${dpkg_bin}" --print-architecture 2>/dev/null || true)"
+  case "${architecture}" in
+    amd64|arm64) ;;
+    *) echo "不支持架构 ${architecture:-未知}，请用 amd64 或 arm64。" >&2; return 1 ;;
+  esac
+  [[ -d "${systemd_run_dir}" ]] || { echo "当前系统没有运行 systemd。" >&2; return 1; }
+  "${ip_bin}" -4 route get 1.1.1.1 >/dev/null 2>&1 || {
+    echo "没有可用的 IPv4 路由，纯 IPv6 主机暂不支持。" >&2
+    return 1
+  }
+  if [[ "${1:-}" != "--allow-secure-boot" ]]; then
+    if command -v "${mokutil_bin}" >/dev/null 2>&1; then
+      secure_boot="$(LC_ALL=C "${mokutil_bin}" --sb-state 2>/dev/null || true)"
+    elif [[ -r /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c ]] &&
+         [[ "$(od -An -t u1 -j 4 -N 1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c 2>/dev/null)" =~ ^[[:space:]]*1$ ]]; then
+      secure_boot="SecureBoot enabled"
+    fi
+    if [[ "${secure_boot}" == *"SecureBoot enabled"* ]]; then
+      echo "Secure Boot 已开启，内核会拒绝未签名的 AmneziaWG DKMS 模块。请关闭 Secure Boot，或配置 MOK 签名后带 --allow-secure-boot 重试。" >&2
+      return 1
+    fi
+  fi
+)
+# <<< lib/server_kit_preflight.sh
+
+moonsage_install() (
+  set -euo pipefail
+  umask 022
+  local version='@VERSION@' sha256='@TARBALL_SHA256@' url='@TARBALL_URL@'
+  local source_root="${SERVER_KIT_SRC_DIR:-/opt/server-kit/src}"
+  local download="" staging="" target="" actual="" option="" lock_fd
+  local -a platform_options=()
+  local initialize=no
+  if (( EUID != 0 )); then
+    echo "请用 sudo bash 运行 MoonSage 安装脚本。" >&2
+    return 1
+  fi
+  for option in "$@"; do
+    case "${option}" in
+      --yes) initialize=yes ;;
+      --allow-secure-boot) platform_options=(--allow-secure-boot) ;;
+    esac
+  done
+  server_kit_platform_check "${platform_options[@]}"
+  if [[ ! "${version}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ||
+        ! "${sha256}" =~ ^[0-9a-f]{64}$ || "${url}" != https://* ]]; then
+    echo "MoonSage 发布参数无效，须使用 HTTPS 和固定 sha256。" >&2
+    return 1
+  fi
+  download="$(mktemp -d)"
+  trap 'rm -rf -- "${download}"; if [[ -n "${staging}" ]]; then rm -rf -- "${staging}"; fi' EXIT
+  curl --fail --silent --show-error --location --proto =https --proto-redir =https \
+    --output "${download}/release.tar.gz" -- "${url}"
+  actual="$(sha256sum "${download}/release.tar.gz")"
+  if [[ "${actual%% *}" != "${sha256}" ]]; then
+    echo "发布包 sha256 不匹配，安装已停止。" >&2
+    return 1
+  fi
+  install -d -m 755 -o root -g root "${source_root}"
+  exec {lock_fd}<"${source_root}"
+  flock -x "${lock_fd}"
+  target="${source_root}/${version}"
+  if [[ -e "${target}" || -L "${target}" ]]; then
+    if [[ -L "${target}" || ! -f "${target}/.release-sha256" || "$(<"${target}/.release-sha256")" != "${sha256}" ]]; then
+      echo "发布目录已存在且与下载包不符：${target}" >&2
+      return 1
+    fi
+  else
+    staging="$(mktemp -d "${source_root}/.release.XXXXXX")"
+    tar --extract --gzip --file "${download}/release.tar.gz" --directory "${staging}" \
+      --no-same-owner --no-same-permissions --strip-components=1
+    if [[ ! -f "${staging}/install-server-kit.sh" || ! -f "${staging}/moonsage-server" ]]; then
+      echo "发布包缺少 MoonSage 安装入口。" >&2
+      return 1
+    fi
+    printf '%s\n' "${sha256}" > "${staging}/.release-sha256"
+    chmod 755 "${staging}"
+    mv -T -- "${staging}" "${target}"
+    staging=""
+  fi
+  bash "${target}/install-server-kit.sh" install
+  if [[ "${initialize}" == yes ]]; then
+    bash "${target}/moonsage-server" init "$@"
+  else
+    echo "安装完成。运行 sudo moonsage-server init 初始化服务端。"
+  fi
+)
+
+if true; then moonsage_install "$@"; fi

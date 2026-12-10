@@ -1,0 +1,67 @@
+MoonSage 诊断报告 2026-11-17 12:00:00 UTC（已抹掉私钥、预共享密钥、令牌、路径密钥；钩子、日志里别的内容没法逐条认出来，贴出去前扫一眼最后那几段）
+
+【本机】
+  · Linux，内核 6.1.0-56-cloud-amd64，linux-amd64，moonsage test
+
+【内核和 AWG 模块】
+  ✓ 内核 6.1.0-54-cloud-amd64：有 AWG 模块
+  ✓ 内核 6.1.0-56-cloud-amd64（正在跑，版本最新，下次开机多半进它）：有 AWG 模块
+
+【安装】
+  ✓ moonsage.service：enabled，active
+  ✓ moonsage-guard.service：enabled，active
+
+【moonsaged 现状】
+  · moonsaged test，1.0 小时前起；节点 z4-dev；线路 UDP 主入口（自动）；判断通不通：ping 探测口
+  ✓ 没在断线
+  ✓ 网卡 moonsage 最近一次握手 20 秒前，对端 127.0.0.1:51900
+  ✓ 档案 1 分钟前刷新过
+
+【配置】
+  ✓ moonsaged 配置 /fake/etc/moonsage/moonsaged.json：网卡 moonsage，本地中转，中转口 127.0.0.1:51900
+  ✓ AWG 配置 /fake/etc/amnezia/amneziawg/moonsage.conf 权限 0600
+  ✓ AWG 配置和档案是同一个节点（z4-dev，本机 10.99.0.2）
+
+【档案】
+  · 节点 z4-dev；UDP 入口 主入口；探测口 10.99.0.1；刷新方式 www.moonsage.test
+  ! 档案没有 DoH 服务器，断网保护无法解析按名字填写的直连例外
+  ! 档案没给 linux-amd64 的 wstunnel sha256，没核（版本 11.0.0）
+
+【内网不外泄】
+  ✓ 黑洞路由 10.99.0.0/24 metric 32004 在
+  ✓ 发往 10.99.0.1 的包走网卡 moonsage
+
+【Clash 的 TUN 旁路（去 VPS 的包）】
+  ✓ 旁路规则在：去 203.0.113.2 的包查 main 表（pref 8990）
+  · 越过了 2 条（去 VPS 的包不按它们走）：9000（from all to 198.18.0.0/30 lookup 2022）；9002（not from all iif lo lookup 2022）
+  ✓ 去 203.0.113.2 的包走 eth0，不进 TUN
+
+【内网域名（hosts）】
+  ✓ /fake/etc/hosts 里 moonsage 那一段和档案一致（1 个名字）
+
+【在家直连】
+  · 档案里没有在家直连（面板「内网节点 → 在家直连」没登记家里网络）：总走 AWG
+  ! moonsaged 是旧版本，不判在家
+
+【前门和入口】
+  ✓ 根证书库在（/fake/ca-certificates.crt）
+  ✓ UDP 入口 vps.example.test 解析成 203.0.113.2
+  ✓ 前门 www.moonsage.test:443（198.18.0.1:443）证书验过：www.moonsage.test，Test CA 签发，还有 90 天到期
+  ✓ 本机时钟和前门差不到 30 秒
+
+【隧道里】
+  ✓ ping 得通探测口 10.99.0.1
+  ✓ 1280 字节的大包不分片也过得去（MTU 没问题）
+
+【旧的两张网卡】
+  ✓ awg-quick@sk-awg-main.service 停着（disabled），配置文件留着给 uninstall 退回
+
+【钩子】
+  ✓ on-recovered/10-gitea
+
+【最近的日志】
+  档案刷新失败 <已抹>
+  前缀 <已抹>
+  钥匙 <已抹>
+
+共 0 处 ✗、3 处 !

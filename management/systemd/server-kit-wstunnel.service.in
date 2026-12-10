@@ -1,0 +1,42 @@
+# 由 server-kit update-web 渲染。事实配置在 /etc/server-kit/wstunnel.json，
+# 路径密钥在 /etc/server-kit/wstunnel.path；环境文件由 wstunnel 组件收敛生成。
+[Unit]
+Description=server-kit AWG UDP over TCP (wstunnel)
+After=network-online.target awg-quick@@AWG_IFACE@.service
+Wants=network-online.target
+ConditionPathExists=/etc/server-kit/wstunnel.d/service.env
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/server-kit/wstunnel.d/service.env
+ExecStart=/bin/sh -c 'exec "$WSTUNNEL_BIN" server $WSTUNNEL_SERVER_ARGS'
+Restart=on-failure
+RestartSec=3s
+DynamicUser=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+MemoryMax=256M
+TasksMax=400
+LimitNOFILE=8192
+
+[Install]
+WantedBy=multi-user.target

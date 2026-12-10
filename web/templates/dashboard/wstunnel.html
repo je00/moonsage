@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}wstunnel 配置 · moonsage{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'tcp_split.css' %}">{% endblock %}
+
+{% block body %}
+<div class="app-shell">
+  {% include "dashboard/_navigation.html" %}
+  <main id="main-content" tabindex="-1" class="content detail-content tcp-split-page wstunnel-page">
+    <header class="page-header detail-header">
+      <div><a class="back-link" href="{% url 'network-access' %}">← 内网访问</a><p class="eyebrow">内网访问 · 公网隧道</p><h1>wstunnel 配置</h1><p class="muted">给连不上 AWG 的设备用（例如出站 UDP 被封、只能出站 TCP 的设备）：设备上跑 wstunnel 客户端，经公网 TCP 连到这台主机，再按下面的通道转到 AWG 或内网服务。<strong>经隧道接入的设备，VPN（AWG 通道）和别的服务都靠它</strong>；改动前先和用它的人说一声。</p></div>
+      <span class="stage-badge">{% if error %}状态未知{% elif wstunnel %}{{ badge }}{% else %}wstunnel{% endif %}</span>
+    </header>
+    {% include "dashboard/_messages.html" %}
+    {% if form_message %}<div class="alert danger" role="alert">{{ form_message }}</div>{% endif %}
+    {% if error %}
+    <div class="alert danger" role="alert">{{ error }}</div>
+    <section class="empty-state tcp-split-state">
+      <h2>无法加载当前状态</h2>
+      <p class="muted">读取失败不会改变任何配置，已有的隧道和连接照常工作。</p>
+      <a class="secondary-button" href="{% url 'network-wstunnel' %}">重新加载</a>
+    </section>
+    {% elif wstunnel and not wstunnel.available %}
+    <div class="alert danger" role="alert">{{ wstunnel.error|default:"wstunnel 暂不可用。" }}</div>
+    <section class="empty-state tcp-split-state">
+      <h2>公网隧道暂不可用</h2>
+      <p>隧道依赖 AmneziaWG：AWG 通道要转到本机的 AWG UDP 监听。按上面的原因完成或修复 AWG 部署后再重新加载。</p>
+      <a class="secondary-button" href="{% url 'network-wstunnel' %}">重新加载</a>
+    </section>
+    {% elif wstunnel %}
+    {% if change_blocker %}
+    <div class="alert warning" role="status">{{ change_blocker.text }}下一步：{{ change_blocker.next }}{% if change_blocker.link %} <a class="tcp-split-link" href="{% url 'security-transactions' %}#transaction-wstunnel_firewall">前往安全事务</a>{% endif %}</div>
+    {% elif not request.user.is_superuser %}
+    <div class="alert neutral">只有超级管理员可以变更公网隧道；当前账号只能查看状态。</div>
+    {% endif %}
+
+    {% if can_change and not config.enabled %}{% include "dashboard/_wstunnel_settings.html" %}{% endif %}
+
+    <section class="inventory-panel tcp-split-overview" aria-labelledby="wstunnel-overview-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">客户端连这里</p><h2 id="wstunnel-overview-title"><code>{{ entry.url }}</code></h2><p class="muted">{{ entry.text }}路径密钥{% if wstunnel.path_prefix %}已生成，命令里带着{% else %}启用后生成{% endif %}；服务 {{ wstunnel.unit }}。</p></div>
+        <div class="tcp-split-refresh"><a class="secondary-button compact-button" href="{% url 'network-wstunnel' %}">重新检测</a></div>
+      </div>
+      <dl class="tcp-split-checks wstunnel-checks" aria-label="wstunnel 状态检查">
+        {% for check in checks %}<div class="is-{{ check.tone }}"><dt>{{ check.label }}</dt><dd>{{ check.value }}</dd></div>{% endfor %}
+      </dl>
+      {% if issues %}
+      <div class="tcp-split-issues">
+        {% for issue in issues %}
+        <div class="tcp-split-issue is-{{ issue.tone }}">
+          <p><strong>{{ issue.text }}</strong> 下一步：{{ issue.next }}</p>
+          {% for command in issue.commands %}<div class="command-block"><pre><code>{{ command }}</code></pre><button class="copy-button" type="button" data-copy-text="{{ command }}" aria-label="复制命令 {{ command }}">复制</button></div>{% endfor %}
+        </div>
+        {% endfor %}
+        {% if has_commands %}<p class="privacy-note">命令需要在主机上以 root 执行。</p>{% endif %}
+      </div>
+      {% endif %}
+    </section>
+
+    {% if firewall.error and not firewall.shown %}<div class="alert warning" role="status">{{ firewall.error }}</div>{% endif %}
+    {% if firewall.shown %}
+    <section id="wstunnel-firewall" class="inventory-panel wstunnel-firewall" aria-labelledby="wstunnel-firewall-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">{% if entry.via_frontdoor %}直连公网端口 · 经前门后用不上，建议关闭{% else %}公网放行 · 高风险{% endif %}</p><h2 id="wstunnel-firewall-title">公网 TCP {{ config.listen_port }}</h2><p class="muted">{{ firewall.text }}</p></div>
+        <span class="status-pill tcp-split-pill is-{{ firewall.tone }}">{{ firewall.label }}</span>
+      </div>
+      {% if firewall.error %}<div class="alert danger" role="alert">{{ firewall.error }}</div>{% endif %}
+      {% if firewall.blockers and not firewall.pending %}
+      <div class="alert warning"><strong>暂时不能切换</strong><ul class="verification-list">{% for blocker in firewall.blockers %}<li>{{ blocker }}</li>{% endfor %}</ul></div>
+      {% endif %}
+      {% if firewall.pending %}
+      <div class="action-row"><a class="action-button" href="{% url 'security-transactions' %}#transaction-wstunnel_firewall">到安全事务确认或回滚</a></div>
+      {% elif request.user.is_superuser and firewall.can_preview %}
+      <form class="action-row" method="post" action="{% url 'security-transaction-preview' 'wstunnel_firewall' %}">{% csrf_token %}<input type="hidden" name="operation" value="preview"><button class="secondary-button" type="submit">生成“{{ firewall.action }}”预览</button></form>
+      <p class="privacy-note">应用后需要在 5 分钟内从另一条登录连接确认，否则自动回滚。试运行期间 wstunnel 自己的防火墙表和主防火墙都临时放行；确认后按端口清单持久化，重启后也保持。不动 AWG、SSH、VLESS 规则。{% if not firewall.writes_enabled %}当前服务器只开放预览。{% endif %}</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    <section class="inventory-panel airport-panel wstunnel-channels" aria-labelledby="wstunnel-channels-title">
+      <div class="section-heading"><div><p class="eyebrow">通道 · {{ channels|length }} 条</p><h2 id="wstunnel-channels-title">客户端能到哪里</h2><p class="muted">客户端连上 {{ entry.address }} 后，只能访问下面启用的通道。{% if wstunnel.hot_reload %}增删改通道时 wstunnel 自动重新加载，不重启、现有连接不断。{% else %}下一次改通道会重启一次 wstunnel，换成自动重新加载的方式，之后改通道就不再重启。{% endif %}</p></div></div>
+      {% if can_change and not can_edit_channels %}<p class="empty-state compact-empty">启用 wstunnel 后才能编辑通道；当前列表保存在配置里，启用时生效。</p>{% endif %}
+      <div class="airport-list">
+        {% for item in channels %}
+        <article id="{{ item.anchor }}" class="airport-card tcp-split-rule is-{% if item.channel.enabled %}healthy{% else %}disabled{% endif %}" data-wstunnel-channel="{{ item.id }}">
+          <div class="airport-card-head">
+            <div class="airport-identity">
+              <div class="airport-title"><strong>{{ item.channel.name }}</strong>{% if item.channel.name != item.id %}<span class="node-kind">{{ item.id }}</span>{% endif %}{% if item.is_awg %}<span class="protected-badge">隧道 VPN · 受保护</span>{% endif %}</div>
+              <p class="tcp-split-route">{{ item.route }}</p>
+              <p>转到 {{ item.target_label }} · {% if item.local %}客户端{{ item.local }}{% if item.is_awg %} · AWG 配置里的 Endpoint 指向这里{% endif %}{% elif item.channel.enabled %}{% if entry.via_frontdoor %}启用后给出客户端本地端口{% else %}放行公网端口后给出客户端本地端口{% endif %}{% else %}停用时客户端不能访问这个目标{% endif %}</p>
+            </div>
+            <div class="airport-summary">
+              <span class="status-pill tcp-split-pill is-{{ item.check.tone }}">{{ item.check.label }}</span>
+              {% if can_edit_channels and not item.is_awg %}
+              <form method="post" action="{% url 'network-wstunnel-preview' %}">{% csrf_token %}<input type="hidden" name="operation" value="channels"><input type="hidden" name="revision" value="{{ wstunnel.revision }}"><input type="hidden" name="channel_id" value="{{ item.id }}"><input type="hidden" name="channel_operation" value="{% if item.channel.enabled %}disable{% else %}enable{% endif %}"><button class="copy-button{% if item.channel.enabled %} danger-quiet{% endif %}" type="submit" aria-label="预览{% if item.channel.enabled %}停用{% else %}启用{% endif %} {{ item.channel.name }}">{% if item.channel.enabled %}停用{% else %}启用{% endif %}</button></form>
+              {% elif can_edit_channels and not item.channel.enabled %}
+              <form method="post" action="{% url 'network-wstunnel-preview' %}">{% csrf_token %}<input type="hidden" name="operation" value="channels"><input type="hidden" name="revision" value="{{ wstunnel.revision }}"><input type="hidden" name="channel_id" value="{{ item.id }}"><input type="hidden" name="channel_operation" value="enable"><button class="copy-button" type="submit" aria-label="预览启用 {{ item.channel.name }}">启用</button></form>
+              {% endif %}
+            </div>
+          </div>
+          {% if can_edit_channels %}
+          <details class="airport-editor"{% if item.form.open %} open{% endif %}>
+            <summary>修改… <span class="exit-edit-summary">{% if item.is_awg %}受保护：停用 · 修改 · 删除都要手打名称确认{% else %}名称 · 转到哪里 · 删除{% endif %}</span></summary>
+            <div class="airport-editor-body">
+              <form class="proxy-resource-form tcp-split-form" method="post" action="{% url 'network-wstunnel-preview' %}">
+                {% csrf_token %}<input type="hidden" name="operation" value="channels"><input type="hidden" name="channel_operation" value="update"><input type="hidden" name="revision" value="{{ wstunnel.revision }}"><input type="hidden" name="channel_id" value="{{ item.id }}">
+                {% if item.form.message %}<div class="alert danger" role="alert" tabindex="-1" data-focus-preview>{{ item.form.message }}{% if item.form.errors %}出错的字段已在下方标出，{% endif %}已填写的内容已保留。</div>{% endif %}
+                <label>名称<input name="name" maxlength="64" value="{{ item.form.values.name }}" autocomplete="off"{% if item.form.errors.name %} aria-invalid="true"{% endif %}>{% if item.form.errors.name %}<small class="form-error">{{ item.form.errors.name }}</small>{% endif %}<small class="field-hint">留空时使用通道标识 {{ item.id }}。</small></label>
+                {% include "dashboard/_wstunnel_channel_fields.html" with form=item.form %}
+                <button class="action-button" type="submit">预览修改</button>
+              </form>
+              {% if item.is_awg and item.channel.enabled %}
+              <details class="danger-zone"><summary>停用这条通道</summary><p class="privacy-note">停用后经隧道接入的 VPN 会一直断，直到有人重新启用。确认页上要输入通道名称才能确认。</p><form class="tcp-split-delete-form" method="post" action="{% url 'network-wstunnel-preview' %}">{% csrf_token %}<input type="hidden" name="operation" value="channels"><input type="hidden" name="channel_operation" value="disable"><input type="hidden" name="revision" value="{{ wstunnel.revision }}"><input type="hidden" name="channel_id" value="{{ item.id }}"><button class="copy-button danger-quiet" type="submit" aria-label="预览停用 {{ item.channel.name }}">预览停用</button></form></details>
+              {% endif %}
+              <details class="danger-zone"><summary>删除通道</summary><p class="privacy-note">删除后客户端不能再访问 {{ item.channel.target_host }}:{{ item.channel.target_port }}{% if item.is_awg %}，经隧道接入的 VPN 会一直断；确认页上要输入通道名称才能确认{% endif %}。只想暂时关闭时用“停用”，配置会保留。</p><form class="tcp-split-delete-form" method="post" action="{% url 'network-wstunnel-preview' %}">{% csrf_token %}<input type="hidden" name="operation" value="channels"><input type="hidden" name="channel_operation" value="delete"><input type="hidden" name="revision" value="{{ wstunnel.revision }}"><input type="hidden" name="channel_id" value="{{ item.id }}"><button class="copy-button danger-quiet" type="submit" aria-label="预览删除 {{ item.channel.name }}">预览删除</button></form></details>
+            </div>
+          </details>
+          {% endif %}
+        </article>
+        {% empty %}
+        <div class="empty-state tcp-split-empty">
+          <strong>还没有转发通道</strong>
+          <p>通道决定客户端连上隧道后能访问什么，例如本机 AWG 的 UDP 监听，或内网设备的 SSH。{% if can_edit_channels %}在下方新增第一条通道。{% endif %}</p>
+        </div>
+        {% endfor %}
+      </div>
+      {% if can_edit_channels %}
+      {% if at_channel_limit %}
+      <p class="empty-state compact-empty">已达到 {{ channel_limit }} 条通道上限，删除不用的通道后才能新增。</p>
+      {% else %}
+      <details id="wstunnel-create" class="proxy-create-panel tcp-split-create"{% if add_form.open %} open{% endif %}>
+        <summary><span><strong>新增…</strong><small>已有 {{ channels|length }} / {{ channel_limit }} 条 · {% if wstunnel.hot_reload %}不重启，现有连接不断{% else %}这一次会重启一次 wstunnel{% endif %}</small></span><span aria-hidden="true">＋</span></summary>
+        <form class="proxy-resource-form tcp-split-form" method="post" action="{% url 'network-wstunnel-preview' %}">
+          {% csrf_token %}<input type="hidden" name="operation" value="channels"><input type="hidden" name="channel_operation" value="add"><input type="hidden" name="revision" value="{{ wstunnel.revision }}">
+          {% with form=add_form %}
+          {% if form.message %}<div class="alert danger" role="alert" tabindex="-1" data-focus-preview>{{ form.message }}{% if form.errors %}出错的字段已在下方标出，{% endif %}已填写的内容已保留。</div>{% endif %}
+          <label>名称<input name="name" maxlength="64" value="{{ form.values.name }}" placeholder="例如 NAS SSH" autocomplete="off"{% if form.errors.name %} aria-invalid="true"{% endif %}>{% if form.errors.name %}<small class="form-error">{{ form.errors.name }}</small>{% endif %}<small class="field-hint">面板上显示用。</small></label>
+          {% include "dashboard/_wstunnel_channel_fields.html" %}
+          <details class="tcp-split-advanced"{% if form.errors.channel_id %} open{% endif %}><summary>高级：自定标识</summary>
+            <label>通道标识（可选）<input name="channel_id" value="{{ form.values.channel_id }}" pattern="[a-z][a-z0-9_\-]{0,31}" maxlength="32" placeholder="留空自动生成，例如 nas-ssh" autocomplete="off" spellcheck="false"{% if form.errors.channel_id %} aria-invalid="true"{% endif %}>{% if form.errors.channel_id %}<small class="form-error">{{ form.errors.channel_id }}</small>{% endif %}<small class="field-hint">小写字母开头的短名，创建后不能改；留空时按名称自动生成。</small></label>
+          </details>
+          {% endwith %}
+          <button class="action-button" type="submit">预览新增</button>
+        </form>
+      </details>
+      {% endif %}
+      {% endif %}
+    </section>
+
+    <section class="inventory-panel wstunnel-client" aria-labelledby="wstunnel-client-title">
+      <div class="section-heading"><div><p class="eyebrow">客户端</p><h2 id="wstunnel-client-title">在受限设备上运行</h2><p class="muted">命令里的路径密钥等同于隧道的钥匙，页面上不显示；超级管理员可以验证密码后复制完整命令。</p></div></div>
+      {% if instructions.client_command %}
+      <div class="command-block"><pre><code>{{ client_command_display }}</code></pre>{% if request.user.is_superuser %}<form>{% csrf_token %}<button class="copy-button" type="button" data-secret-action="copy" data-secret-label="复制隧道客户端命令" data-endpoint="{% url 'network-wstunnel-client-command' %}">复制完整命令</button></form>{% endif %}</div>
+      {% if not request.user.is_superuser %}<p class="privacy-note">只有超级管理员能复制带路径密钥的完整命令。</p>{% endif %}
+      {% if instructions.channel_forwards %}
+      <dl class="impact-list">{% for item in instructions.channel_forwards %}<div><dt>{{ item.name }}</dt><dd>本地 {{ item.protocol|upper }} 127.0.0.1:{{ item.local_port }} → {{ item.target }}</dd></div>{% endfor %}</dl>
+      {% endif %}
+      {% if instructions.awg_endpoint %}<p class="privacy-note">AWG：把设备配置里的 <code>Endpoint</code> 改成 <code>{{ instructions.awg_endpoint }}</code>。{{ instructions.mtu_note }}</p>{% endif %}
+      {% else %}
+      <p class="empty-state compact-empty">启用服务{% if not entry.via_frontdoor %}、放行公网端口{% endif %}并至少启用一条通道后，这里会给出客户端命令。</p>
+      {% endif %}
+    </section>
+
+    {% if can_change and config.enabled %}{% include "dashboard/_wstunnel_settings.html" %}{% endif %}
+    {% if request.user.is_superuser %}{% include "dashboard/_sensitive_auth_modal.html" with sensitive_auth_destination="wstunnel" %}{% endif %}
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

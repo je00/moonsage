@@ -1,0 +1,16 @@
+{% comment %}新增和修改共用的后端字段；form 来自 passthrough_views._form。后端先在 AWG 设备里选，选“其他地址”才手填。{% endcomment %}
+{% if form.message %}<div class="alert danger" role="alert" tabindex="-1" data-focus-preview>{{ form.message }}{% if form.errors %} 已填写的内容已保留。{% endif %}</div>{% endif %}
+<fieldset class="tcp-split-route-fields">
+  <legend>转到哪里</legend>
+  <div>
+    <label>AWG 设备<select name="target_choice" required{% if form.errors.target_choice %} aria-invalid="true"{% endif %}>
+      <option value=""{% if not form.values.target_choice %} selected{% endif %} disabled>选择设备</option>
+      {% for node in nodes %}<option value="{{ node.address }}"{% if form.values.target_choice == node.address %} selected{% endif %}>{{ node.name }}（{{ node.address }}）</option>{% endfor %}
+      <option value="other"{% if form.values.target_choice == "other" %} selected{% endif %}>其他地址…</option>
+    </select>{% if form.errors.target_choice %}<small class="form-error">{{ form.errors.target_choice }}</small>{% endif %}</label>
+    <label>那台设备上的端口<input type="number" name="port" min="1" max="65535" inputmode="numeric" value="{{ form.values.port }}" placeholder="例如 18780" required{% if form.errors.port %} aria-invalid="true"{% endif %}>{% if form.errors.port %}<small class="form-error">{{ form.errors.port }}</small>{% endif %}</label>
+  </div>
+  <details class="tcp-split-advanced"{% if form.values.target_choice == "other" or form.errors.target_host %} open{% endif %}><summary>其他地址</summary>
+    <label>私网 IPv4<input name="target_host" maxlength="15" value="{{ form.values.target_host }}" placeholder="例如 10.0.0.20" autocomplete="off" spellcheck="false"{% if form.errors.target_host %} aria-invalid="true"{% endif %}>{% if form.errors.target_host %}<small class="form-error">{{ form.errors.target_host }}</small>{% endif %}<small class="field-hint">只在上面的下拉里没有时才填，并且要先选“其他地址…”。只能是私网地址，不能是这台 VPS 自己。</small></label>
+  </details>
+</fieldset>

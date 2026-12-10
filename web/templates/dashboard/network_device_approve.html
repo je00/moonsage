@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}批准新设备 · moonsage{% endblock %}
+{% block extra_head %}<script src="{% static 'device_approve.js' %}" defer></script>{% endblock %}
+
+{% block body %}
+<div class="app-shell">
+  {% include "dashboard/_navigation.html" %}
+  <main id="main-content" tabindex="-1" class="content detail-content">
+    <header class="page-header detail-header">
+      <div><a class="back-link" href="{% url 'network-nodes' %}">← 内网节点</a><p class="eyebrow">设备与访问控制</p><h1>批准新设备</h1><p class="muted">新设备装好 MoonSage 客户端后会自己生成钥匙，显示一个二维码。用已经连着内网的手机扫它，或者把新设备上的登记码贴到下面。私钥只在新设备上，面板和 VPS 都见不到。</p></div>
+    </header>
+    {% include "dashboard/_messages.html" %}
+    {% if can_manage %}
+    <section class="action-panel" aria-labelledby="device-approve-title">
+      <h2 id="device-approve-title">登记码</h2>
+      <p class="privacy-note">登记码和二维码是长期秘密。只当面扫码，或直接贴到自己的管理面板、SSH 会话。请勿截图或通过聊天工具转发。</p>
+      <form class="stack-form" method="post" action="{% url 'network-device-approve-preview' %}" data-device-approve-form>
+        {% csrf_token %}
+        <label>新设备上的登记码<textarea name="code" rows="4" required maxlength="1024" spellcheck="false" autocomplete="off" data-device-code placeholder="扫码打开这一页时会自动填好"></textarea></label>
+        <label>设备名称（留空用新设备自己报的名字）<input name="name" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_.-]{0,63}" autocomplete="off" data-device-name></label>
+        <p class="privacy-note" data-device-summary hidden></p>
+        <button class="action-button" type="submit">预览批准</button>
+      </form>
+      <p class="privacy-note">下一步会显示设备名、公钥指纹和首次握手期限。请和新设备屏幕上的指纹核对。登记码只当面扫码，或直接贴进自己的 SSH 会话、面板。</p>
+    </section>
+    {% else %}
+    <div class="alert neutral" role="status">只有管理员可以批准新设备。</div>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

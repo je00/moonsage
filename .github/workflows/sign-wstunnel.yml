@@ -1,0 +1,100 @@
+# macOS 的 wstunnel「签一次、钉住」（docs/oss-ci-release-方案.md 第三节「macOS 客户端二进制的签名」）：推标签
+# wstunnel-<版本>-signed，照清单取上游 darwin 包、核 sha256、用 Developer ID 签名，打成
+# wstunnel_<版本>_darwin_<架构>_signed.tar.gz 传到这个标签的预发布上（不占 latest）。之后照运行摘要把
+# management/binaries/wstunnel-darwin-*.json 换成签过的值，上游原值挪到 upstream_* 三项。
+# 不用 workflow_dispatch：环境 release 的部署规则按这次运行的 GITHUB_REF 核，从 main 手动触发会被拒。
+name: sign-wstunnel
+
+on:
+  push:
+    tags: ["wstunnel-*-signed"]
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    runs-on: macos-26
+    environment: release
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 标签里的版本要等于清单的版本
+        run: |
+          version="${GITHUB_REF_NAME#wstunnel-}"
+          version="${version%-signed}"
+          for arch in arm64 amd64; do
+            got="$(jq -er .version "management/binaries/wstunnel-darwin-$arch.json")"
+            [ "$got" = "$version" ] || { echo "::error::wstunnel-darwin-$arch.json 的版本是 $got，标签是 $version"; exit 1; }
+          done
+          echo "WSTUNNEL_VERSION=$version" >>"$GITHUB_ENV"
+      - name: 下载并核对上游原包
+        run: |
+          for arch in arm64 amd64; do
+            python3 tools/fetch_binary.py wstunnel "darwin-$arch" "$RUNNER_TEMP/upstream/$arch" --upstream
+          done
+      - name: 导入证书（没配就停）
+        run: tools/macos_signing.sh import --require
+        env:
+          IN_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          IN_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          IN_APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          IN_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: 签名、核对、打包
+        run: |
+          mkdir -p dist
+          for arch in arm64 amd64; do
+            dir="$RUNNER_TEMP/upstream/$arch"
+            codesign --force --options runtime --timestamp --sign "$MOONSAGE_CODESIGN_IDENTITY" "$dir/wstunnel"
+            tools/macos_signing.sh verify "$dir/wstunnel"
+            name="wstunnel_${WSTUNNEL_VERSION}_darwin_${arch}_signed.tar.gz"
+            COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -C "$dir" -czf "dist/$name" wstunnel LICENSE
+            {
+              echo "### management/binaries/wstunnel-darwin-$arch.json"
+              echo '```'
+              echo "\"archive_url\": \"https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$name\","
+              echo "\"archive_sha256\": \"$(shasum -a 256 "dist/$name" | cut -d' ' -f1)\","
+              echo "\"binary_sha256\": \"$(shasum -a 256 "$dir/wstunnel" | cut -d' ' -f1)\","
+              echo '```'
+            } >>"$GITHUB_STEP_SUMMARY"
+          done
+        env:
+          IN_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: 删临时钥匙串
+        if: always()
+        run: tools/macos_signing.sh cleanup
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: dist
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: 预发布（不占 latest）
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --prerelease --latest=false \
+            --title "$GITHUB_REF_NAME" \
+            --notes "macOS 的 wstunnel 上游原包重签（Developer ID、强化运行时），给 MoonSage 客户端包用。"
+          gh release upload "$GITHUB_REF_NAME" dist/*
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest=false

@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "name": "wstunnel",
+  "version": "11.0.0",
+  "archive_url": "https://github.com/erebe/wstunnel/releases/download/v11.0.0/wstunnel_11.0.0_windows_amd64.tar.gz",
+  "archive_sha256": "024323c9c2dd1ed1c6f38d417d9b2776e2f0083bba507e80d4a8124c8451b164",
+  "binary_name": "wstunnel.exe",
+  "binary_sha256": "2bc2e95072f7e0a3335dc00bb8185a419c8d1e9431f6e21cab67dde860ed13ae"
+}

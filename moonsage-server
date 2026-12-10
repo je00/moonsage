@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+MoonSage 服务端
+
+  moonsage-server preflight    检查宿主机
+  moonsage-server init         初始化 AWG 和内网管理面板
+  moonsage-server update       更新已安装的管理面板
+  moonsage-server status       查看管理平面状态
+  moonsage-server recovery     恢复管理入口
+  moonsage-server service      管理服务
+  moonsage-server task         查询或取消任务
+  moonsage-server tasks        查看最近任务
+  moonsage-server approve      从标准输入读登记码并批准入网
+  moonsage-server client-packages  同步面板下载页的客户端和电脑版安装包
+  moonsage-server ssh          管理 SSH
+  moonsage-server firewall     管理主机防火墙
+  moonsage-server awg          管理 AmneziaWG
+  moonsage-server files        管理档案和订阅发布
+  moonsage-server xray         管理 Xray
+  moonsage-server mosh         管理 Mosh
+  moonsage-server manager      管理主机服务和网络配置
+EOF
+}
+
+command_name="${1:-help}"
+case "${command_name}" in
+  help|-h|--help) usage; exit 0 ;;
+  preflight|init|status|recovery|service|task|tasks|approve|client-packages) script=server-kit ;;
+  update) script=server-kit; set -- update-web "${@:2}" ;;
+  ssh) script=debian_security_manager.sh ;;
+  firewall) script=debian_firewall_manager.sh ;;
+  awg) script=amneziawg-setup.sh ;;
+  files) script=debian_file_manager.sh ;;
+  xray) script=debian_vless_manager.sh ;;
+  mosh) script=debian_mosh_manager.sh ;;
+  manager) script=server-kit-manager.sh ;;
+  *) usage >&2; exit 1 ;;
+esac
+if (( EUID != 0 )); then
+  printf '请用 sudo moonsage-server %s 运行。\n' "${command_name}" >&2
+  exit 1
+fi
+
+release_dir="$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")"
+if [[ "${script}" != server-kit ]]; then
+  shift
+fi
+exec "${release_dir}/${script}" "$@"

@@ -1,0 +1,95 @@
+{% comment %}内网访问架构图的可替换部分：定时刷新时网页脚本只换掉这一块（data-map-body）。map 来自 access_map.build。{% endcomment %}
+<div class="access-map-body" data-map-body data-map-generated="{{ map_generated_at }}">
+  {% if map.summary.danger or map.summary.warning %}<p class="access-map-alert is-{% if map.summary.danger %}danger{% else %}warning{% endif %}">{% if map.summary.danger %}{{ map.summary.danger }} 条访问有问题{% endif %}{% if map.summary.danger and map.summary.warning %}，{% endif %}{% if map.summary.warning %}{{ map.summary.warning }} 条需要留意{% endif %}：图上红色、黄色的线，点开看是哪一跳。</p>{% endif %}
+  <div class="access-map-scroll">
+    <svg class="access-map-svg" viewBox="0 0 {{ map.width }} {{ map.height }}" role="group" aria-label="内网访问架构图：{{ map.summary.total }} 条访问" data-map-svg>
+      {% for column in map.columns %}<text class="map-column" x="{{ column.x }}" y="26" text-anchor="middle">{{ column.label }}</text>{% endfor %}
+      <rect class="map-host" x="{{ map.host.x }}" y="{{ map.host.y }}" width="{{ map.host.w }}" height="{{ map.host.h }}" rx="14"/>
+      <text class="map-host-label" x="{{ map.host.x|add:14 }}" y="{{ map.host.y|add:24 }}">{{ map.host.label }}{% if map.host.note %} <tspan class="map-host-note">{{ map.host.note }}</tspan>{% endif %}</text>
+      {% for lane in map.lanes %}
+      <g class="map-lane is-{{ lane.tone }}">
+        <rect x="{{ lane.x }}" y="{{ lane.y }}" width="{{ lane.w }}" height="{{ lane.h }}" rx="10"/>
+        <text class="map-lane-title" x="{{ lane.x|add:12 }}" y="{{ lane.y|add:19 }}">{{ lane.title }}</text>
+        <text class="map-lane-subtitle" x="{{ lane.x|add:12 }}" y="{{ lane.y|add:35 }}">{{ lane.subtitle }}</text>
+        {% if lane.empty %}<text class="map-lane-empty" x="{{ lane.x|add:52 }}" y="{{ lane.y|add:66 }}">{{ lane.empty }}</text>{% endif %}
+      </g>
+      {% endfor %}
+      {% if map.group %}
+      <g class="map-group">
+        <rect x="{{ map.group.x }}" y="{{ map.group.y }}" width="{{ map.group.w }}" height="{{ map.group.h }}" rx="12"/>
+        <text class="map-group-title" x="{{ map.group.x|add:12 }}" y="{{ map.group.y|add:17 }}">{{ map.group.title }}</text>
+        <text class="map-node-note" x="{{ map.group.x|add:12 }}" y="{{ map.group.y|add:31 }}">{{ map.group.note }}</text>
+        {% if map.group.more %}<text class="map-node-note" x="{{ map.group.x|add:20 }}" y="{{ map.group.more_y }}">{{ map.group.more }}</text>{% endif %}
+      </g>
+      {% endif %}
+      {% for path in map.paths %}
+      <g class="map-link is-{{ path.tone }}{% if path.dashed %} is-off{% endif %}" data-access="{{ path.key }}">
+        <path class="map-link-hit" d="{{ path.d }}"/>
+        <path class="map-link-line" d="{{ path.d }}"/>
+      </g>
+      {% endfor %}
+      {% if map.self_box %}
+      <g class="map-node map-self">
+        <rect x="{{ map.self_box.x }}" y="{{ map.self_box.y }}" width="{{ map.self_box.w }}" height="{{ map.self_box.h }}" rx="9"/>
+        <text class="map-node-label" x="{{ map.self_box.x|add:12 }}" y="{{ map.self_box.y|add:17 }}">{{ map.self_box.title }}</text>
+        <text class="map-node-note" x="{{ map.self_box.x|add:12 }}" y="{{ map.self_box.y|add:32 }}">{{ map.self_box.note }}</text>
+        {% for row in map.self_box.rows %}<g class="map-port{% if row.protected %} is-awg{% endif %}" data-access-group="{{ row.accesses|join:' ' }}"><title>{{ row.full }}</title><text x="{{ map.self_box.x|add:12 }}" y="{{ row.y|add:17 }}">{{ row.label }}</text></g>{% endfor %}
+      </g>
+      {% endif %}
+      {% if map.carry %}
+      <g class="map-carry"><path d="{{ map.carry.d }}"/><path class="map-carry-arrow" d="{{ map.carry.arrow }}"/><title>跑隧道客户端的设备，AWG VPN 走 awg 通道到 VPS 上的 AWG 服务端；连上以后它有了 AWG 地址，就是“AWG 内网”里的一员，和别的 AWG 设备之间按权限直连，这些访问也都靠这条通道。</title></g>
+      {% endif %}
+      {% for box in map.sources %}
+      <g class="map-node map-source{% if box.client %} map-client{% endif %}" data-access-group="{{ box.accesses|join:' ' }}">
+        <rect x="{{ box.x }}" y="{{ box.y }}" width="{{ box.w }}" height="{{ box.h }}" rx="9"/>
+        <text class="map-node-label" x="{{ box.x|add:12 }}" y="{{ box.y|add:18 }}">{{ box.label }}</text>
+        <text class="map-node-note" x="{{ box.x|add:12 }}" y="{{ box.y|add:33 }}">{{ box.note }}</text>
+        {% if box.note2 %}<text class="map-node-note" x="{{ box.x|add:12 }}" y="{{ box.y|add:47 }}">{{ box.note2 }}</text>{% endif %}
+        {% for row in box.rows %}<g class="map-port" data-access-group="{{ row.key }}"><title>{{ row.full }}</title><text x="{{ box.x|add:12 }}" y="{{ row.y|add:17 }}">{{ row.label }}</text></g>{% endfor %}
+      </g>
+      {% endfor %}
+      {% for lane in map.lanes %}{% for pill in lane.pills %}
+      <g class="map-pill is-{{ pill.tone }}" data-access="{{ pill.key }}" tabindex="0" role="button" aria-label="{{ pill.full }}：查看这条访问怎么走">
+        <title>{{ pill.full }}</title>
+        <rect x="{{ pill.x }}" y="{{ pill.y }}" width="{{ pill.w }}" height="30" rx="15"/>
+        <circle cx="{{ pill.x|add:16 }}" cy="{{ pill.y|add:15 }}" r="4.5"/>
+        <text x="{{ pill.x|add:28 }}" y="{{ pill.y|add:19 }}">{{ pill.label }}{% if pill.tag %}  <tspan class="map-pill-tag">{{ pill.tag }}</tspan>{% endif %}{% if pill.protected %} 🔒{% endif %}</text>
+      </g>
+      {% endfor %}{% endfor %}
+      {% if map.member %}
+      <g class="map-node map-member" data-access-group="{{ map.member.access }}"><title>跑隧道客户端的设备：AWG VPN 走 awg 通道连到 VPS 上的 AWG 服务端，连上以后它有了自己的 AWG 地址，也是 AWG 内网里的一台</title>
+        <rect x="{{ map.member.x }}" y="{{ map.member.y }}" width="{{ map.member.w }}" height="{{ map.member.h }}" rx="7"/>
+        <text class="map-node-label" x="{{ map.member.x|add:10 }}" y="{{ map.member.y|add:16 }}">{{ map.member.label }}</text>
+        <text class="map-node-note" x="{{ map.member.x|add:10 }}" y="{{ map.member.y|add:31 }}">{{ map.member.note }}</text>
+      </g>
+      {% endif %}
+      {% for box in map.peers %}
+      <g class="map-node map-peer"><title>{{ box.full }}（{{ box.address }}）：AWG 内网里的设备，没有通道指向它</title>
+        <rect x="{{ box.x }}" y="{{ box.y }}" width="{{ box.w }}" height="{{ box.h }}" rx="7"/>
+        <text class="map-node-label" x="{{ box.x|add:10 }}" y="{{ box.y|add:15 }}">{{ box.label }} <tspan class="map-node-note">{{ box.address }}</tspan></text>
+      </g>
+      {% endfor %}
+      {% for box in map.targets %}
+      <g class="map-node map-target">
+        <rect x="{{ box.x }}" y="{{ box.y }}" width="{{ box.w }}" height="{{ box.h }}" rx="9"/>
+        <text class="map-node-label" x="{{ box.x|add:12 }}" y="{{ box.y|add:20 }}">{{ box.label }}{% if box.address %} <tspan class="map-node-note">{{ box.address }}</tspan>{% endif %}</text>
+        {% for port in box.ports %}<g class="map-port" data-access-group="{{ port.accesses|join:' ' }}"><title>{{ port.full }}</title><text x="{{ box.x|add:12 }}" y="{{ port.y|add:17 }}">{{ port.label }}</text></g>{% endfor %}
+      </g>
+      {% endfor %}
+    </svg>
+  </div>
+  <div class="access-map-detail" data-map-detail>
+    <p class="access-map-hint" data-map-hint>点图上一条线或一个入口（或下面表格里的一行），这里会一跳一跳讲清楚它怎么走、哪一跳出了问题。</p>
+    {% for access in map.accesses %}
+    <article class="access-map-card is-{{ access.tone }}" data-access-detail="{{ access.key }}" hidden>
+      <header><span class="status-pill tcp-split-pill is-{{ access.tone }}">{{ access.state }}</span><strong>{{ access.name }}</strong><span class="muted">{{ access.route }}</span>{% if access.protected %}<span class="protected-badge">隧道 VPN · 受保护</span>{% endif %}</header>
+      <p class="access-map-summary">{{ access.summary }}</p>
+      <ol class="access-map-hops">
+        {% for hop in access.hops %}<li class="is-{{ hop.check.tone }}"><span class="access-map-step">{{ forloop.counter }}</span><div><strong>{{ hop.title }}</strong><p>{{ hop.detail }}</p></div><span class="access-map-check">{{ hop.check.text }}</span></li>{% endfor %}
+      </ol>
+      {% if access.issues %}<ul class="access-map-issues">{% for issue in access.issues %}<li class="is-{{ issue.tone }}"><strong>{{ issue.text }}</strong> 下一步：{{ issue.next }}</li>{% endfor %}</ul>{% endif %}
+      <a class="secondary-button compact-button" href="{{ access.link }}">管理这条…</a>
+    </article>
+    {% endfor %}
+  </div>
+</div>

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}确认{{ title }} · moonsage{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'tcp_split.css' %}">{% endblock %}
+
+{% block body %}
+<div class="app-shell">
+  {% include "dashboard/_navigation.html" %}
+  <main id="main-content" tabindex="-1" class="content detail-content narrow-content">
+    <a class="back-link" href="{% url 'network-home-lan' %}">← 返回</a>
+    <header class="page-header"><div><p class="eyebrow">root 实时影响预览 · 在家直连</p><h1>{{ title }}</h1><p class="muted">{{ task.preview.summary }}</p></div><span class="stage-badge">{{ task.state_label }}</span></header>
+    <section class="inventory-panel tcp-split-confirm">
+      <dl class="impact-list">{% for label, value in facts %}<div{% if label|slice:":2" == "提醒" %} class="is-emphasis"{% endif %}><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}<div><dt>执行账号</dt><dd>{{ task.actor }}</dd></div></dl>
+      <ol class="task-stage-list" aria-label="执行顺序">{% for stage in stages %}<li><span>{{ forloop.counter }}</span><strong>{{ stage }}</strong></li>{% endfor %}</ol>
+      <p class="privacy-note">确认后跳到任务详情查看进度。预览之后登记被别处改过、或那台节点又报了新的网关，任务会在第 1 步停止，不做任何修改；订阅刷新失败会把登记恢复原样。</p>
+      <form class="confirm-actions" method="post" action="{% url 'network-home-lan-execute' %}">{% csrf_token %}<input type="hidden" name="task_id" value="{{ task.id }}">
+        <a class="secondary-button" href="{% url 'network-home-lan' %}">取消</a><button class="action-button{% if danger %} danger-button{% endif %}" type="submit">确认</button></form>
+    </section>
+  </main>
+</div>
+{% endblock %}
