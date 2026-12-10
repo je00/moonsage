@@ -237,17 +237,15 @@ $once=ConvertTo-ServerKitSshdConfig -Content $source -Address @("10.20.0.101","1
 $twice=ConvertTo-ServerKitSshdConfig -Content $once -Address @("10.20.0.101","192.168.1.8") -Port 5080
 if (([regex]::Matches($twice,[regex]::Escape($ManagedAccessBegin))).Count -ne 1) {{ throw "管理块重复" }}
 if ($twice -notmatch "DenyUsers \*") {{ throw "来源限制缺失" }}
-$legacy="$LegacyManagedAccessBegin`r`n$LegacyManagedMarker`r`nPort 22`r`nListenAddress 10.20.0.101`r`nMatch Address *,!172.31.48.0/20`r`n    DenyUsers *`r`nMatch all`r`n$LegacyManagedAccessEnd`r`n"
-$legacyBlock=Get-ServerKitManagedAccessBlock -Content $legacy
-if ($legacyBlock -notmatch "Port 22") {{ throw "旧版中文管理块无法读取" }}
-$migrated=ConvertTo-ServerKitSshdConfig -Content $legacy -Address @("10.20.0.101","192.168.1.8") -Port 22
-if ($migrated -match [regex]::Escape($LegacyManagedAccessBegin)) {{ throw "旧版中文管理块未清理" }}
-$garbled="# server-kit garbled begin`r`n# server-kit garbled marker`r`nPort 22`r`nListenAddress 10.20.0.101`r`nMatch Address *,!172.31.48.0/20`r`n    DenyUsers *`r`nMatch all`r`n# server-kit garbled end`r`n"
-$garbledBlock=Get-ServerKitManagedAccessBlock -Content $garbled
-if ($garbledBlock -notmatch "Port 22") {{ throw "乱码管理块无法识别" }}
-$cleaned=ConvertTo-ServerKitSshdConfig -Content $garbled -Address @("10.20.0.101","192.168.1.8") -Port 22
-if ($cleaned -match "garbled") {{ throw "乱码管理块未清理" }}
-if (([regex]::Matches($cleaned,[regex]::Escape($ManagedAccessBegin))).Count -ne 1) {{ throw "迁移后管理块数量错误" }}
+foreach ($case in @(
+    @{{ Name="旧版中文管理块"; Leftover=[regex]::Escape($LegacyManagedAccessBegin); Content="$LegacyManagedAccessBegin`r`n$LegacyManagedMarker`r`nPort 22`r`nListenAddress 10.20.0.101`r`nMatch Address *,!172.31.48.0/20`r`n    DenyUsers *`r`nMatch all`r`n$LegacyManagedAccessEnd`r`n" }},
+    @{{ Name="乱码管理块"; Leftover="garbled"; Content="# server-kit garbled begin`r`n# server-kit garbled marker`r`nPort 22`r`nListenAddress 10.20.0.101`r`nMatch Address *,!172.31.48.0/20`r`n    DenyUsers *`r`nMatch all`r`n# server-kit garbled end`r`n" }}
+)) {{
+    if ((Get-ServerKitManagedAccessBlock -Content $case.Content) -notmatch "Port 22") {{ throw "$($case.Name)无法识别" }}
+    $cleaned=ConvertTo-ServerKitSshdConfig -Content $case.Content -Address @("10.20.0.101","192.168.1.8") -Port 22
+    if ($cleaned -match $case.Leftover) {{ throw "$($case.Name)未清理" }}
+    if (([regex]::Matches($cleaned,[regex]::Escape($ManagedAccessBegin))).Count -ne 1) {{ throw "$($case.Name)迁移后管理块数量错误" }}
+}}
 function Assert-ServerKitAdministrator {{ }}
 $script:reapplyCalls=0
 function Update-ServerKitSshAfterNetworkChange {{ $script:reapplyCalls++; return $true }}
@@ -283,20 +281,18 @@ function Get-ServerKitListeners {{ return @(
 Assert-ServerKitSshApplied -Address @("10.20.0.101","192.168.50.10") -Port 5080
 $script:firewallRemote=@("172.31.48.0/255.255.240.0","192.168.0.0/255.255.255.0")
 Assert-ServerKitSshApplied -Address @("10.20.0.101","192.168.50.10") -Port 5080
-$script:firewallRemote=@("172.31.48.0/20","192.168.0.0/24","0.0.0.0/0")
-$rejected=$false
-try {{ Assert-ServerKitSshApplied -Address @("10.20.0.101","192.168.50.10") -Port 5080 }} catch {{ $rejected=$true }}
-if (-not $rejected) {{ throw "过宽防火墙来源范围未被拒绝" }}
-$script:firewallRemote=@("172.31.48.0/20","192.168.0.0/24")
-$script:firewallProtocol=17
-$rejected=$false
-try {{ Assert-ServerKitSshApplied -Address @("10.20.0.101","192.168.50.10") -Port 5080 }} catch {{ $rejected=$true }}
-if (-not $rejected) {{ throw "错误防火墙协议未被拒绝" }}
-$script:firewallProtocol=6
-$script:firewallDirection=2
-$rejected=$false
-try {{ Assert-ServerKitSshApplied -Address @("10.20.0.101","192.168.50.10") -Port 5080 }} catch {{ $rejected=$true }}
-if (-not $rejected) {{ throw "错误防火墙方向未被拒绝" }}
+foreach ($case in @(
+    @{{ Remote=@("172.31.48.0/20","192.168.0.0/24","0.0.0.0/0"); Protocol=6; Direction=1; Why="过宽防火墙来源范围未被拒绝" }},
+    @{{ Remote=@("172.31.48.0/20","192.168.0.0/24"); Protocol=17; Direction=1; Why="错误防火墙协议未被拒绝" }},
+    @{{ Remote=@("172.31.48.0/20","192.168.0.0/24"); Protocol=6; Direction=2; Why="错误防火墙方向未被拒绝" }}
+)) {{
+    $script:firewallRemote=$case.Remote
+    $script:firewallProtocol=$case.Protocol
+    $script:firewallDirection=$case.Direction
+    $rejected=$false
+    try {{ Assert-ServerKitSshApplied -Address @("10.20.0.101","192.168.50.10") -Port 5080 }} catch {{ $rejected=$true }}
+    if (-not $rejected) {{ throw $case.Why }}
+}}
 Remove-Item -LiteralPath $networkRoot -Recurse -Force
 '''
         environment = os.environ.copy()

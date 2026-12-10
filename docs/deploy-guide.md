@@ -14,7 +14,7 @@
 | Secure Boot | **开启 Secure Boot 的主机预检会拒绝安装**（未签名的 AWG DKMS 模块会被内核拦截）。请先在固件/云控制台关闭 Secure Boot，或自行配置 MOK 签名后追加 `--allow-secure-boot` |
 | GCP OS Login | 开启 OS Login 的 GCP 虚拟机，在执行 SSH 加固事务前，务必先在管理用户的 `~/.ssh/authorized_keys` 写入本地 SSH 公钥并另开终端验证登录 |
 | 客户端 | 桌面端：macOS（Apple 芯片 / Intel）、Linux（amd64 / arm64 `.deb`，Ubuntu 24.04 / Debian 13+）、Windows x64；命令行：Linux/macOS/Windows；通用 NAS：Linux Docker Compose |
-| 未真机核验项 | 以下场景尚未在真机实测（仅完成代码与虚拟/离线测试）：`amd64` 架构 Ubuntu 云机、公网 IPv6 云主机、开启 Secure Boot 的主机 |
+| 未真机核验项 | 首发已在 GCP 全新 Ubuntu 24.04 amd64 云机实测安装、防火墙、离线与公网 IP HTTPS 配对、第二层 VLESS，以及 Secure Boot 主机被预检拒绝；以下场景尚未在真机实测（仅完成代码与虚拟/离线测试）：公网 IPv6 云主机、开启 Secure Boot 并自配 MOK 签名的主机 |
 
 ### 云安全组放行清单
 
@@ -23,7 +23,8 @@
 | 当前 SSH 端口（默认 `22`） | TCP | 必须放行；SSH 迁移加固期间同时放行目标新端口（默认 `62222`） |
 | AWG 主端口（默认 `443`）与备用端口 | UDP | 必须放行，实际端口以 `init` 输出为准 |
 | `443`（可选） | TCP | 仅在启用第二/三层代理（VLESS REALITY）或公网前门时放行 |
-| `80`（可选、按需） | TCP | 仅在使用无域名裸 IP Let's Encrypt HTTP-01 自动签发证书时临时或按需放行；不放行 80 时可改用离线档案导入 |
+| `80`（可选、按需） | TCP | 仅在使用无域名裸 IP Let's Encrypt HTTP-01 自动签发证书时放行（签发和续期都要从公网连到；公网 IP 证书有效期约 160 小时）；不放行 80 时可改用离线档案导入 |
+| 订阅/档案端口（默认 `8444`，可选） | TCP | 启用第二层 Clash 订阅后放行：订阅下载和公网 IP HTTPS 一键配对都走它 |
 | 管理面板（默认 `9080`） | TCP | **不要对公网放行**，仅经 SSH 隧道或 AWG 内网访问 |
 
 ## 二、服务端安装与初始化
@@ -77,8 +78,9 @@ sudo moonsage-server init
    ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:9080:10.20.0.1:9080 -p <SSH_PORT> <SSH_USER>@<VPS_IP>
    ```
 2. **完成设备配对（无域名裸机配对）**：
-   - 在客户端运行配对（桌面端打开「登记/配对」向导，或命令行执行 `sudo moonsage enroll --front <VPS_IP>`），在面板「内网节点」批准该设备（或直接在服务器运行 `sudo moonsage-server approve --yes`）。
-   - 若服务器 80 端口可达且开启了裸 IP 证书签发，设备将通过 HTTPS 自动拉取带档案认证码的档案；若 80 端口不可达，面板提供**离线档案导出**，在设备上用 `sudo moonsage enroll --profile <档案文件>` 或桌面端离线导入即可，不依赖公网证书。
+   - 先在服务器运行 `sudo moonsage-server files install-profile` 配置档案发布。没有域名、只有第一层时，它配成**离线档案**发布。
+   - 在设备上运行 `sudo moonsage enroll --offline`（桌面端在登记向导里点「离线导入」），把登记码贴进面板「内网节点」批准，或在服务器运行 `sudo moonsage-server approve --yes` 从标准输入交登记码。批准后在面板下载签名档案（命令行批准时照它打出的路径取），交给设备，30 分钟内用 `sudo moonsage enroll --profile <档案文件>` 或桌面端离线导入，导入后删掉档案文件。
+   - 想要扫码/粘贴登记码后自动入网（公网 IP HTTPS 一键配对），先启用第二层的 Clash 订阅：它用 TCP 80 向 Let's Encrypt 签发公网 IP 短期证书，之后配对地址填 `<VPS_IP>:<订阅端口>`（默认 `8444`），如 `sudo moonsage enroll --front 203.0.113.5:8444`；有稳定域名时填域名。
 3. **验证内网与 P2P 直连**：
    - 首台设备入网后，先在浏览器直接打开 `http://10.20.0.1:9080` 确认 AWG 链路正常，再关闭 SSH 隧道。
    - 接入两台以上设备后，`moonsaged` 会自动通过 VPS 协调尝试 **AWG P2P 打洞直连**（可在桌面端「内网」页或 `moonsage devices` 查看直连状态与延时；若受网络限制无法直连，自动经 VPS 转发）。
@@ -90,6 +92,7 @@ sudo moonsage-server init
 1. 在面板「部署向导」启用 **VLESS REALITY** 与 **Clash 订阅**，**无需填写第三方机场链接或独立出口**。
 2. 在「直连与 DNS」按使用环境选择「国内跨境」或「国际通用」预设，或自定义 DoH / STUN / 分流规则。
 3. 刷新客户端档案后，桌面端将自动解锁代理分流与**断网保护**（防止代理断开时公网流量泄漏）。
+4. 新开的 `443/TCP` 和订阅端口要进防火墙：云安全组放行它们（签证书还要 TCP 80），再在面板「安全事务」重新应用一次宿主机防火墙（候选规则会自动带上已启用的服务端口，同样要从独立连接确认）。
 
 ### 第三层：多跳进阶模式（可选）
 
@@ -104,7 +107,7 @@ sudo moonsage-server init
 
 从 [je00/moonsage-app Releases](https://github.com/je00/moonsage-app/releases) 下载对应安装包（也可在服务端面板「下载客户端」页同步清单后查看版本与 SHA-256）：
 
-- **macOS**：`MoonSage_<版本>_aarch64.dmg`（Apple 芯片）或 `MoonSage_<版本>_x64.dmg`（Intel）。首版未公证，核对 `SHA256SUMS` 后在 **「系统设置」→「隐私与安全性」→「仍要打开」** 放行（备用命令行：`xattr -dr com.apple.quarantine /Applications/MoonSage.app`）。
+- **macOS**：`MoonSage_<版本>_aarch64.dmg`（Apple 芯片）或 `MoonSage_<版本>_x64.dmg`（Intel）。首版未公证，核对 `SHA256SUMS`、拖入「应用程序」后先双击打开一次（会被拦下），再到 **「系统设置」→「隐私与安全性」** 点 MoonSage 那条的 **「仍要打开」** 放行（备用命令行：`xattr -dr com.apple.quarantine /Applications/MoonSage.app`）。
 - **Linux 桌面**：`MoonSage_<版本>_amd64.deb` 或 `MoonSage_<版本>_arm64.deb`（支持 Ubuntu 24.04、Debian 13 起），使用 `sudo apt install ./MoonSage_<版本>_<架构>.deb` 安装。
 - **Windows**：`MoonSage_<版本>_x64-setup.exe`。安装包未代码签名，核对 `SHA256SUMS` 后在 SmartScreen 弹框点 **「更多信息」→「仍要运行」**。
 

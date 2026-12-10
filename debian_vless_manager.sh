@@ -306,6 +306,7 @@ generate_reality_keypair() {
   printf '%s %s\n' "${private_key}" "${public_key}"
 }
 
+# 候选要带 .json 扩展名：Xray 26.11 起 -config 不认没扩展名的文件，加 -format=json 也不行。
 install_tested_config() {
   local temp_config="$1"
   local quiet="${2:-0}"
@@ -378,7 +379,7 @@ write_public_inbound() {
   local temp_config=""
 
   mkdir -p "${CONFIG_DIR}"
-  temp_config="$(mktemp "${CONFIG_DIR}/.vless-public.XXXXXX")"
+  temp_config="$(mktemp "${CONFIG_DIR}/.vless-public.XXXXXX.json")"
   trap 'rm -f "${temp_config}"' RETURN
 
   python3 - "${CONFIG_PATH}" "${temp_config}" "${uuid}" "${port}" \
@@ -524,7 +525,7 @@ set_public_server_name() {
     return 1
   fi
 
-  temp_config="$(mktemp "${CONFIG_DIR}/.vless-public-sni.XXXXXX")"
+  temp_config="$(mktemp "${CONFIG_DIR}/.vless-public-sni.XXXXXX.json")"
   trap 'rm -f "${temp_config}"' RETURN
   python3 - "${CONFIG_PATH}" "${temp_config}" "${PUBLIC_INBOUND_TAG}" \
     "${RETIRED_RESCUE_INBOUND_TAG}" "${server_name}" <<'PYTHON'
@@ -608,7 +609,7 @@ PYTHON
   validate_domain "${fqdn}" || { echo "前门域名无效。" >&2; return 1; }
   load_public_state
 
-  temp_config="$(mktemp "${CONFIG_DIR}/.vless-public-frontdoor.XXXXXX")"
+  temp_config="$(mktemp "${CONFIG_DIR}/.vless-public-frontdoor.XXXXXX.json")"
   backup_config="$(mktemp "${CONFIG_DIR}/.vless-public-frontdoor-before.XXXXXX")"
   trap 'rm -f "${temp_config}" "${backup_config}"' RETURN
   cp -a -- "${CONFIG_PATH}" "${backup_config}"
@@ -1239,6 +1240,7 @@ proxies:
     reality-opts:
       public-key: $(yaml_quote "${public_key}")
       short-id: $(yaml_quote "${short_id}")
+      support-x25519mlkem768: true
     packet-encoding: xudp
 proxy-groups:
   - name: MID

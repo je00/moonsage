@@ -10,7 +10,7 @@ A self-hosted private intranet and optional proxy suite combining a central VPS 
 
 - **AWG + P2P Low-Latency Direct Links**: Devices join a private network via your central VPS and automatically punch direct peer-to-peer AWG tunnels when reachable (for example, direct low-latency links between a laptop and home workstation/NAS). Behind strict NATs, traffic automatically falls back to the VPS relay, and when UDP is blocked, clients fail over to TCP via `wstunnel`.
 - **Three-Tier Progressive Deployment**:
-  1. **Tier 1 — Private Intranet & P2P Direct (Bare VPS, No Domain Needed)**: Deploy on a single bare VPS with one command to enable the host firewall, Mosh, device pairing (via bare-IP HTTPS or offline profile fallback), and P2P mesh networking. Normal Internet traffic stays on each device's local network; the kill switch is disabled with an explanation until proxy routing is configured.
+  1. **Tier 1 — Private Intranet & P2P Direct (Bare VPS, No Domain Needed)**: Deploy on a single bare VPS with one command to enable the host firewall, Mosh, device pairing (offline profiles; one-click bare-IP HTTPS pairing once the Tier 2 subscription service is enabled), and P2P mesh networking. Normal Internet traffic stays on each device's local network; the kill switch is disabled with an explanation until proxy routing is configured.
   2. **Tier 2 — Single-VPS Proxy**: Turn on a built-in VLESS REALITY proxy exit and split-routing subscriptions on the same VPS — no third-party proxy provider or separate exit host required.
   3. **Tier 3 — Multi-hop & Frontdoor**: Optionally add upstream proxy subscriptions, custom exit servers, Cloudflare / DuckDNS / DNSPod DDNS, a customizable frontdoor decoy site (minimal default template, custom static directory, or reverse proxy), SNI passthrough, and custom DoH / STUN / routing rules (with built-in domestic cross-border and international presets).
 - **Cross-Platform Clients & Generic NAS**: Includes [MoonSage Desktop](https://github.com/je00/moonsage-app) (macOS Apple Silicon & Intel, Linux amd64 & arm64 `.deb`, Windows x64), the `moonsaged` CLI daemon (with an embedded `amneziawg-go` fallback on Linux hosts without kernel AWG modules), and a platform-agnostic [Docker Compose NAS setup](client/nas/README.md).
@@ -25,7 +25,7 @@ A self-hosted private intranet and optional proxy suite combining a central VPS 
 | Frontdoor SNI Passthrough | Supported on Debian 12/13 and Ubuntu 24.04; **not supported on Ubuntu 22.04** (bundled nginx 1.18 stream module lacks `realip`) |
 | Secure Boot | **Hosts with Secure Boot enabled are rejected by preflight** (unsigned AWG DKMS modules cannot load); disable Secure Boot, or enroll your own MOK key for DKMS and pass `--allow-secure-boot` |
 | GCP OS Login | On GCP instances with OS Login enabled, add a local SSH public key to the admin user's `authorized_keys` and verify login before running SSH hardening |
-| Not Yet Hardware-Verified | Covered in code/offline/VM checks, but **not yet verified on real physical/cloud machines**: `amd64` Ubuntu cloud hosts, public-IPv6 cloud hosts, and Secure Boot hosts |
+| Not Yet Hardware-Verified | The first release was verified on a fresh GCP Ubuntu 24.04 amd64 VM (1:1 NAT, non-root sudo user): one-command install, firewall, offline and bare-IP HTTPS pairing, Tier 2 VLESS, plus the preflight refusal on a Secure Boot host. Covered in code/offline/VM checks, but **not yet verified on real physical/cloud machines**: public-IPv6 cloud hosts and Secure Boot hosts with your own MOK signing |
 
 ## Quick Start
 
@@ -63,7 +63,7 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:9080:10.20.0.1:9080 -p SSH_PORT 
 ```
 
 Open `http://127.0.0.1:9080` in your browser and sign in:
-- **Desktop (macOS / Linux / Windows)**: Install [MoonSage Desktop](https://github.com/je00/moonsage-app/releases) and pair via QR code or enrollment code (bare-VPS setups without a domain can use bare-IP HTTPS or offline profile import).
+- **Desktop (macOS / Linux / Windows)**: Install [MoonSage Desktop](https://github.com/je00/moonsage-app/releases) and pair via QR code or enrollment code. Without a domain, first run `sudo moonsage-server files install-profile` on the server to set up profile publishing: with Tier 1 only it publishes offline profiles (run `sudo moonsage enroll --offline` on the device, approve it, then import the signed profile downloaded from the dashboard); once the Tier 2 Clash subscription is enabled it publishes over bare-IP HTTPS and the pairing address is `<VPS_IP>:<subscription port>` (default `8444`).
 - **Linux Servers / Headless Hosts**: Download a client archive from [GitHub Releases](https://github.com/je00/moonsage/releases), install `moonsaged`/`moonsage`, and run `sudo moonsage enroll`. If kernel AmneziaWG is unavailable, `moonsaged` automatically uses its embedded `amneziawg-go` driver.
 - **Generic Linux NAS (Docker)**: Follow [client/nas/README.md](client/nas/README.md) to enroll via Docker Compose.
 

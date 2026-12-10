@@ -14,7 +14,7 @@ This guide walks external users through deploying MoonSage from scratch on commo
 | Secure Boot | **Preflight rejects hosts with Secure Boot enabled** (unsigned AWG DKMS modules cannot load). Disable Secure Boot, or sign DKMS with your own MOK key and pass `--allow-secure-boot` |
 | GCP OS Login | On GCP instances with OS Login enabled, place a local SSH public key in the admin user's `~/.ssh/authorized_keys` and verify login before SSH hardening |
 | Clients | Desktop: macOS (Apple Silicon / Intel), Linux (amd64 / arm64 `.deb`, Ubuntu 24.04 / Debian 13+), Windows x64; CLI: Linux/macOS/Windows; Generic NAS: Linux Docker Compose |
-| Not Yet Hardware-Verified | Covered by code/offline/VM checks, **not yet verified on real cloud/physical hardware**: `amd64` Ubuntu cloud hosts, public-IPv6 cloud hosts, and Secure Boot hosts |
+| Not Yet Hardware-Verified | The first release was verified on a fresh GCP Ubuntu 24.04 amd64 VM (install, firewall, offline and bare-IP HTTPS pairing, Tier 2 VLESS, and the preflight refusal on a Secure Boot host). Covered by code/offline/VM checks, **not yet verified on real cloud/physical hardware**: public-IPv6 cloud hosts and Secure Boot hosts with your own MOK signing |
 
 ### Cloud Firewall Checklist
 
@@ -23,7 +23,8 @@ This guide walks external users through deploying MoonSage from scratch on commo
 | Current SSH port (default `22`) | TCP | Allow; during SSH migration also allow the new public SSH port (default `62222`) |
 | AWG primary (default `443`) & backup port | UDP | Allow; confirm exact ports from `init` output |
 | `443` (optional) | TCP | Required only when enabling Tier 2/3 proxy (VLESS REALITY) or public frontdoor |
-| `80` (optional) | TCP | Needed only for bare-IP Let's Encrypt HTTP-01 certificates; otherwise use offline profile import |
+| `80` (optional) | TCP | Needed only for bare-IP Let's Encrypt HTTP-01 certificates (both issuance and renewal must reach it; bare-IP certificates last about 160 hours); otherwise use offline profile import |
+| Subscription/profile port (default `8444`, optional) | TCP | Open once the Tier 2 Clash subscription is enabled: subscription downloads and one-click bare-IP HTTPS pairing use it |
 | Dashboard (default `9080`) | TCP | **Keep closed to the public Internet**; access via SSH tunnel or AWG only |
 
 ## 2. Server Installation & Initialization
@@ -77,8 +78,9 @@ sudo moonsage-server init
    ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:9080:10.20.0.1:9080 -p <SSH_PORT> <SSH_USER>@<VPS_IP>
    ```
 2. **Pair devices without a domain**:
-   - Start enrollment on your device (Desktop App enrollment wizard or `sudo moonsage enroll --front <VPS_IP>`), then approve the device in the dashboard (or via `sudo moonsage-server approve --yes` on the server).
-   - If TCP port 80 is reachable and bare-IP HTTPS issuance is enabled, the device automatically fetches its authenticated profile over HTTPS. Otherwise, export the **offline profile** from the dashboard and import it via `sudo moonsage enroll --profile <file>` or the Desktop App offline import flow.
+   - First run `sudo moonsage-server files install-profile` on the server to set up profile publishing. Without a domain and with Tier 1 only, it publishes **offline profiles**.
+   - On the device run `sudo moonsage enroll --offline` (or click "Offline import" in the Desktop App enrollment wizard), then approve the enrollment code in the dashboard's Intranet Nodes page, or run `sudo moonsage-server approve --yes` on the server and pass the code on stdin. Download the signed profile from the dashboard after approval (the CLI prints its path instead), hand it to the device, and import it within 30 minutes via `sudo moonsage enroll --profile <file>` or the Desktop App offline import, then delete the file.
+   - For one-click pairing (scan or paste the code and the device joins by itself over bare-IP HTTPS), enable the Tier 2 Clash subscription first: it obtains a short-lived Let's Encrypt IP certificate over TCP 80, after which the pairing address is `<VPS_IP>:<subscription port>` (default `8444`), e.g. `sudo moonsage enroll --front 203.0.113.5:8444`; use your domain instead if you have a stable one.
 3. **Verify intranet & P2P direct links**:
    - Confirm you can open `http://10.20.0.1:9080` directly over AWG, then close the SSH tunnel.
    - Once two or more devices are paired, `moonsaged` coordinates **AWG P2P hole-punching** automatically (inspect status/latency in the Desktop App Intranet page or `moonsage devices`; unreachable peers automatically fall back to VPS relay).
@@ -90,6 +92,7 @@ sudo moonsage-server init
 1. In the dashboard setup wizard, enable **VLESS REALITY** and **Clash Subscriptions** without entering any upstream proxy provider URL or external exit.
 2. Under Direct & DNS settings, pick either the **Domestic Cross-Border** or **International** preset, or customize DoH, STUN, and routing rules.
 3. Refresh your device profile to unlock proxy routing and the **kill switch** in MoonSage Desktop / `moonsaged`.
+4. The new `443/TCP` and subscription ports must pass the firewalls: allow them in the cloud security group (plus TCP 80 for the certificate), then re-apply the host firewall from the dashboard's Security section (the candidate rules pick up enabled service ports automatically; confirm from an independent connection as before).
 
 ### Tier 3: Multi-hop & Frontdoor (Optional)
 
@@ -104,7 +107,7 @@ sudo moonsage-server init
 
 Download installers from [je00/moonsage-app Releases](https://github.com/je00/moonsage-app/releases):
 
-- **macOS**: `MoonSage_<version>_aarch64.dmg` (Apple Silicon) or `MoonSage_<version>_x64.dmg` (Intel). First release is unnotarized — verify `SHA256SUMS`, then allow via **System Settings → Privacy & Security → Open Anyway** (CLI fallback: `xattr -dr com.apple.quarantine /Applications/MoonSage.app`).
+- **macOS**: `MoonSage_<version>_aarch64.dmg` (Apple Silicon) or `MoonSage_<version>_x64.dmg` (Intel). First release is unnotarized — verify `SHA256SUMS`, drag it into Applications and try opening it once (it gets blocked), then click **Open Anyway** next to the MoonSage message in **System Settings → Privacy & Security** (CLI fallback: `xattr -dr com.apple.quarantine /Applications/MoonSage.app`).
 - **Linux Desktop**: `MoonSage_<version>_amd64.deb` or `MoonSage_<version>_arm64.deb` (Ubuntu 24.04 / Debian 13+), installed via `sudo apt install ./MoonSage_<version>_<arch>.deb`.
 - **Windows**: `MoonSage_<version>_x64-setup.exe`. Unsigned — verify `SHA256SUMS`, then click **More info → Run anyway** in SmartScreen.
 

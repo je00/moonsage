@@ -10,7 +10,7 @@
 
 - **AWG + P2P 低延时打洞直连**：设备通过中心 VPS 协调打洞，条件允许时直接低延时互通（例如笔记本与家中电脑/NAS 直连）；跨严苛 NAT 无法直连时自动回退 VPS 中转，UDP 受阻时自动切换经 `wstunnel` 的 TCP 备用线路。
 - **三层渐进部署，按需启用**：
-  1. **纯内网模式**（无域名裸 VPS 即可跑通）：一台裸云主机一条命令完成服务端部署，即可开启宿主机防火墙、使用 Mosh、通过公网 IP HTTPS 或离线档案完成设备配对并建立内网与 P2P 直连。日常公网流量走设备自身网络；断网保护仅在配置代理后启用，纯内网模式下界面置灰并提示原因。
+  1. **纯内网模式**（无域名裸 VPS 即可跑通）：一台裸云主机一条命令完成服务端部署，即可开启宿主机防火墙、使用 Mosh、通过离线档案完成设备配对（启用第二层订阅服务后可用公网 IP HTTPS 一键配对）并建立内网与 P2P 直连。日常公网流量走设备自身网络；断网保护仅在配置代理后启用，纯内网模式下界面置灰并提示原因。
   2. **单机代理模式**：无需购买第三方机场或独立出口，直接在同一台 VPS 上启用 VLESS REALITY 出站与分流订阅。
   3. **多跳进阶模式**：按需叠加第三方机场订阅、多出口转发、Cloudflare / DuckDNS / DNSPod 动态域名、自定义前门诱饵站（极简默认模板、本机静态目录或反代任意上游）、按域名 SNI 直通与自定义 DoH / STUN / 分流规则（内置「国内跨境」与「国际通用」预设）。
 - **全平台客户端与通用 NAS**：提供 [MoonSage 桌面端](https://github.com/je00/moonsage-app)（macOS Apple 芯片 / Intel、Linux x86_64 / ARM64 `.deb`、Windows x64）、命令行守护进程 `moonsaged`（Linux 无内核模块时自动启用内嵌 `amneziawg-go` 驱动兜底）以及平台无关的 [Docker Compose 通用 NAS 部署](client/nas/README.md)。
@@ -25,7 +25,7 @@
 | 前门按域名直通 | Debian 12/13 与 Ubuntu 24.04 支持；**Ubuntu 22.04** 不支持前门「按域名直通」（系统 nginx 1.18 stream 模块不含 `realip`） |
 | Secure Boot | **开启 Secure Boot 的主机预检默认拒绝**（内核会拦截未签名 AWG DKMS 模块）；需先关闭 Secure Boot，或自行配置 MOK 签名后追加 `--allow-secure-boot` |
 | GCP OS Login | 开启 OS Login 的 GCP 主机在执行 SSH 加固前，须先在管理用户的 `authorized_keys` 中放入一把可用本地公钥并验证登录 |
-| 尚未真机核验项 | 以下组合已在离线/虚拟环境或代码层覆盖，但**尚未在真机上完成实测**：`amd64` 架构 Ubuntu 云机、带公网 IPv6 的云主机、开启 Secure Boot 的主机 |
+| 尚未真机核验项 | 首发在 GCP 全新 Ubuntu 24.04 amd64 云机（1:1 NAT、非 root sudo 用户）实测过一条命令安装、防火墙、离线与公网 IP HTTPS 配对、第二层 VLESS，并实测了 Secure Boot 主机被预检拒绝；以下组合已在离线/虚拟环境或代码层覆盖，但**尚未在真机上完成实测**：带公网 IPv6 的云主机、开启 Secure Boot 并自配 MOK 签名的主机 |
 
 ## 快速部署
 
@@ -63,7 +63,7 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:9080:10.20.0.1:9080 -p SSH_PORT 
 ```
 
 浏览器访问 `http://127.0.0.1:9080` 登录控制台：
-- **桌面设备（macOS / Linux / Windows）**：下载安装 [MoonSage 桌面端](https://github.com/je00/moonsage-app/releases)，通过配对向导扫码或粘贴登记码一键入网（无域名裸机可用公网 IP HTTPS 或面板离线导出档案兜底）。
+- **桌面设备（macOS / Linux / Windows）**：下载安装 [MoonSage 桌面端](https://github.com/je00/moonsage-app/releases)，通过配对向导扫码或粘贴登记码一键入网。无域名时先在服务器运行 `sudo moonsage-server files install-profile` 配置档案发布：只有纯内网时是离线档案（设备 `sudo moonsage enroll --offline`，批准后把面板下载的签名档案交给设备导入）；启用第二层 Clash 订阅后改由公网 IP HTTPS 发布，配对地址填 `<VPS_IP>:<订阅端口>`（默认 `8444`）。
 - **Linux 服务器 / 无界面主机**：下载 [Release 客户端包](https://github.com/je00/moonsage/releases) 安装 `moonsaged` 与 `moonsage`，运行 `sudo moonsage enroll` 入网；无内核 AWG 模块时自动使用内嵌 `amneziawg-go` 驱动。
 - **通用 Linux NAS（Docker）**：参见 [client/nas/README.md](client/nas/README.md) 通过 Docker Compose 从零配对。
 

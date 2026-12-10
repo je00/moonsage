@@ -39,6 +39,11 @@ Password (PublicKey): public-key-value
 Hash32: hash-value
 OUTPUT
 fi
+# 照 Xray 26.11：-config 的文件没有 .json 扩展名就不认
+if [[ "${1:-}" == "run" && "${*: -1}" != *.json ]]; then
+  echo "unsupported config file extension" >&2
+  exit 1
+fi
 exit 0
 EOF
 chmod 700 "${fake_xray}"

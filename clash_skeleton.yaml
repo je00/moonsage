@@ -34,6 +34,7 @@ proxies:
     reality-opts:
       public-key: "<public_key>"
       short-id: "<short_id>"
+      support-x25519mlkem768: true
     packet-encoding: xudp
 
 proxy-groups:

@@ -736,8 +736,9 @@ if security == "reality":
         set_mapping_field(mid_node, "flow", flow)
         set_mapping_field(mid_node, "servername", server_names[0])
         set_mapping_field(mid_node, "client-fingerprint", "chrome")
+        # 握手要带 X25519MLKEM768：不带的话，mihomo 1.19 连 Xray 26.11 的 REALITY 一律 authentication failed
         set_mapping_field(mid_node, "reality-opts", CommentedMap(
-            {"public-key": public_key, "short-id": str(short_ids[0])}
+            {"public-key": public_key, "short-id": str(short_ids[0]), "support-x25519mlkem768": True}
         ))
     summary["vless_server_name"] = server_names[0]
     summary["vless_flow"] = flow

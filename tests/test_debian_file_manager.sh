@@ -406,11 +406,13 @@ for name, port in (("ENDPOINT.MID.443", 443),):
     assert mid_node["uuid"] == "11111111-2222-3333-4444-555555555555"
     assert mid_node["tls"] is True
     assert mid_node["reality-opts"]["public-key"] == "public-key-for-public-test"
+    assert mid_node["reality-opts"]["support-x25519mlkem768"] is True
 assert "    reality-opts:\n\n" not in text
 assert re.search(
     r"    reality-opts:\n"
     r"      public-key: [^\n]+\n"
-    r"      short-id: [^\n]+\n\n"
+    r"      short-id: [^\n]+\n"
+    r"      support-x25519mlkem768: true\n\n"
     r"proxy-groups:\n",
     text,
 ), repr(text[text.index("    reality-opts:"):][:240])
