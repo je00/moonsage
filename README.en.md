@@ -1,96 +1,115 @@
-# MoonSage
+<div align="center">
+  <img src="web/static/moonsage/mark.svg" alt="MoonSage" width="76" height="76">
+  <h1>MoonSage</h1>
+  <p>Self-hosted private intranet &amp; optional proxy suite: central VPS star hub, low-latency AWG P2P direct links, three-tier progressive setup</p>
+  <p>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-1c7091?style=flat-square" alt="License: GPL-3.0"></a>
+    <a href="https://github.com/je00/moonsage/releases"><img src="https://img.shields.io/github/v/release/je00/moonsage?style=flat-square&color=26754e&label=Release" alt="Latest Release"></a>
+    <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-182c39?style=flat-square" alt="Platform: Linux | macOS | Windows">
+  </p>
+  <p>
+    <a href="README.md">简体中文</a> ·
+    <strong>English</strong> ·
+    <a href="docs/deploy-guide.en.md">Deployment Guide</a> ·
+    <a href="https://github.com/je00/moonsage-app">Desktop App</a> ·
+    <a href="https://github.com/je00/moonsage/releases">Releases</a>
+  </p>
+</div>
 
-A self-hosted private intranet and optional proxy suite combining a central VPS star hub with **AmneziaWG (AWG) + low-latency P2P hole-punching direct links**, automatic VPS relay fallback, and three-tier progressive deployment managed from a private web dashboard.
+---
 
-[简体中文](README.md) · [English](README.en.md) · [Deployment Guide](docs/deploy-guide.en.md) · [Desktop App Repo](https://github.com/je00/moonsage-app)
+## Overview
 
-![AWG mesh: supports low-latency P2P hole-punching direct links with automatic VPS relay fallback; fine-grained target, TCP/UDP, and port-range permissions; Tier 1 intranet and Tier 2 single-VPS proxy need no domain or third-party proxy provider.](docs/images/network-map-en.svg)
+MoonSage connects your laptops, servers, and home NAS into a private network coordinated by a central VPS star hub. It combines **AmneziaWG (AWG) + low-latency P2P hole-punching direct links**, automatic VPS relay fallback behind strict NATs, and optional progressive proxy tiers — all managed from a private web dashboard.
+
+![MoonSage architecture: central VPS star hub with AWG P2P hole-punching direct links, automatic VPS relay fallback, and one-way VLESS access; Tier 1 intranet and Tier 2 single-VPS proxy need no domain or third-party proxy provider.](docs/images/network-map-en.svg)
 
 ## Highlights
 
-- **AWG + P2P Low-Latency Direct Links**: Devices join a private network via your central VPS and automatically punch direct peer-to-peer AWG tunnels when reachable (for example, direct low-latency links between a laptop and home workstation/NAS). Behind strict NATs, traffic automatically falls back to the VPS relay, and when UDP is blocked, clients fail over to TCP via `wstunnel`.
-- **Three-Tier Progressive Deployment**:
-  1. **Tier 1 — Private Intranet & P2P Direct (Bare VPS, No Domain Needed)**: Deploy on a single bare VPS with one command to enable the host firewall, Mosh, device pairing (offline profiles; one-click bare-IP HTTPS pairing once the Tier 2 subscription service is enabled), and P2P mesh networking. Normal Internet traffic stays on each device's local network; the kill switch is disabled with an explanation until proxy routing is configured.
-  2. **Tier 2 — Single-VPS Proxy**: Turn on a built-in VLESS REALITY proxy exit and split-routing subscriptions on the same VPS — no third-party proxy provider or separate exit host required.
-  3. **Tier 3 — Multi-hop & Frontdoor**: Optionally add upstream proxy subscriptions, custom exit servers, Cloudflare / DuckDNS / DNSPod DDNS, a customizable frontdoor decoy site (minimal default template, custom static directory, or reverse proxy), SNI passthrough, and custom DoH / STUN / routing rules (with built-in domestic cross-border and international presets).
-- **Cross-Platform Clients & Generic NAS**: Includes [MoonSage Desktop](https://github.com/je00/moonsage-app) (macOS Apple Silicon & Intel, Linux amd64 & arm64 `.deb`, Windows x64), the `moonsaged` CLI daemon (with an embedded `amneziawg-go` fallback on Linux hosts without kernel AWG modules), and a platform-agnostic [Docker Compose NAS setup](client/nas/README.md).
-- **Safe, Rollback-Capable Operations**: The dashboard listens only on the private interface; SSH migration, SSH auth hardening, and nftables firewall changes run as independent transactions with automatic rollback on timeout. Client private keys are generated locally in the browser or on the device; the VPS never stores them.
+- **AWG + P2P Low-Latency Direct Links**: Devices coordinate through your central VPS to punch direct peer-to-peer tunnels (such as laptop to home workstation/NAS), falling back automatically to the VPS relay behind strict NATs and to `wstunnel` TCP when UDP is blocked.
+- **Three-Tier Progressive Deployment**: Start with a bare-VPS private intranet with zero domain or proxy prerequisites, then enable single-VPS proxy or multi-hop frontdoor features only when needed.
+- **Cross-Platform Clients & Generic NAS**: Ships with [MoonSage Desktop](https://github.com/je00/moonsage-app) (macOS / Linux / Windows), the `moonsaged` Linux daemon (with embedded `amneziawg-go` fallback when kernel modules are unavailable), and a platform-agnostic [Docker Compose NAS setup](client/nas/README.md).
+- **Private-Only Control & Rollback Safety**: The dashboard listens exclusively on the private interface; SSH migration, auth hardening, and nftables firewall updates run as auto-rollback transactions. Device private keys are generated locally and never stored on the VPS.
+- **Fine-Grained Rules & 3D Topology**: Batch-configure per-target, TCP/UDP, and port-range permissions and inspect live traffic rates and access paths in the dark 3D lunar topology view.
 
-## Server Support Matrix & Limitations
+## Three-Tier Progressive Setup
 
-| Area | Supported Scope & Limitations |
-| --- | --- |
-| OS & Architecture | **Debian 12 / 13** and **Ubuntu 22.04 / 24.04**, **amd64 / arm64**, systemd required |
-| Networking & NAT | Working IPv4 route required; supports 1:1 NAT cloud VMs and dual-stack IPv6 public entry; **IPv6-only hosts are not supported** (AWG tunnel uses IPv4) |
-| Frontdoor SNI Passthrough | Supported on Debian 12/13 and Ubuntu 24.04; **not supported on Ubuntu 22.04** (bundled nginx 1.18 stream module lacks `realip`) |
-| Secure Boot | **Hosts with Secure Boot enabled are rejected by preflight** (unsigned AWG DKMS modules cannot load); disable Secure Boot, or enroll your own MOK key for DKMS and pass `--allow-secure-boot` |
-| GCP OS Login | On GCP instances with OS Login enabled, add a local SSH public key to the admin user's `authorized_keys` and verify login before running SSH hardening |
-| Not Yet Hardware-Verified | The first release was verified on a fresh GCP Ubuntu 24.04 amd64 VM (1:1 NAT, non-root sudo user): one-command install, firewall, offline and bare-IP HTTPS pairing, Tier 2 VLESS, plus the preflight refusal on a Secure Boot host. Covered in code/offline/VM checks, but **not yet verified on real physical/cloud machines**: public-IPv6 cloud hosts and Secure Boot hosts with your own MOK signing |
+| Tier | Best For | Prerequisites | Core Capabilities | Profile Publishing & Pairing |
+| --- | --- | --- | --- | --- |
+| **Tier 1 — Private Intranet** | Private mesh across laptops, servers, and home NAS | One bare VPS, no domain or 3rd-party proxy | AWG mesh & P2P direct links, host firewall, Mosh; regular Internet traffic stays on local network | Bare-IP / domainless pairing (offline signed profile import) |
+| **Tier 2 — Single-VPS Proxy** | Private intranet + built-in proxy exit on the same VPS | Same as above, no domain or 3rd-party proxy | Adds built-in VLESS REALITY exit, Clash split-routing subscriptions, and kill switch | Bare-IP HTTPS one-click pairing (default port `8444`) or offline profile |
+| **Tier 3 — Multi-Hop & Frontdoor** | Multi-exit routing, custom domain, and exposing LAN HTTPS apps | Domain or upstream exits as needed | Upstream subscriptions, custom exits, DDNS (Cloudflare / DuckDNS / DNSPod), frontdoor decoy site, SNI passthrough, custom DoH/STUN/routing rules | Domain HTTPS / bare-IP HTTPS |
+
+> In Tier 1 (Private Intranet), normal Internet traffic stays on each device's local network; the kill switch stays disabled with an explanation until proxy routing is configured.
 
 ## Quick Start
 
-For full instructions (Ubuntu/ARM64/NAT/generic Docker NAS and Tier 1–3 setup), see the [Deployment Guide](docs/deploy-guide.en.md).
+For full options (`cloud-init` / `--password-file` automation, source installs, cloud firewall ports, and offline/bare-IP pairing steps), see the [Deployment Guide](docs/deploy-guide.en.md).
 
-### 1. One-Command Server Install (Recommended)
+### 1. Install & Initialize the Server in One Command
 
-Run the release `install.sh` from [GitHub Releases](https://github.com/je00/moonsage/releases). It pins the exact SHA-256 of the release source tarball and aborts if verification fails:
+Run the release `install.sh` from [GitHub Releases](https://github.com/je00/moonsage/releases) (pins the exact SHA-256 of the release source tarball and aborts on mismatch):
 
 ```bash
-# Install commands only, then run interactive setup
 curl -fsSL https://github.com/je00/moonsage/releases/latest/download/install.sh | sudo bash
 sudo moonsage-server init
 ```
 
-To install and initialize in one step (non-interactive / cloud-init environments must provide both `--yes` and a root-owned `0600` `--password-file`):
+> Allow your current SSH TCP port and the AWG primary/backup UDP ports printed by `init` (default primary `443`) in your cloud firewall; keep dashboard port `9080/TCP` **private**. For one-shot init (`--yes --owner admin`), `cloud-init` `--password-file`, or source installation, see the [Deployment Guide](docs/deploy-guide.en.md) ("2. Server Installation & Initialization").
 
-```bash
-# Interactive terminal (prints generated admin password once)
-curl -fsSL https://github.com/je00/moonsage/releases/latest/download/install.sh | sudo bash -s -- --yes --owner admin
+### 2. Open the Private Dashboard via SSH Tunnel & Pair Devices
 
-# Non-interactive / automated environment
-curl -fsSL https://github.com/je00/moonsage/releases/latest/download/install.sh | \
-  sudo bash -s -- --yes --owner admin --password-file /root/moonsage-admin.pass
-```
-
-> Source install alternative: clone this repository and run `sudo bash install-server-kit.sh install && sudo moonsage-server preflight && sudo moonsage-server init`. Allow your current SSH TCP port and the AWG primary/backup UDP ports (default primary `443`) in your cloud firewall; keep dashboard port `9080/TCP` **private**.
-
-### 2. Sign In to the Private Dashboard & Pair Devices
-
-Open an SSH tunnel from your computer (replace `SSH_PORT`, `SSH_USER`, and `YOUR_VPS_IP`):
+Create a local SSH forward from your computer (replace `SSH_PORT`, `SSH_USER`, and `YOUR_VPS_IP`):
 
 ```bash
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:9080:10.20.0.1:9080 -p SSH_PORT SSH_USER@YOUR_VPS_IP
 ```
 
-Open `http://127.0.0.1:9080` in your browser and sign in:
-- **Desktop (macOS / Linux / Windows)**: Install [MoonSage Desktop](https://github.com/je00/moonsage-app/releases) and pair via QR code or enrollment code. Without a domain, first run `sudo moonsage-server files install-profile` on the server to set up profile publishing: with Tier 1 only it publishes offline profiles (run `sudo moonsage enroll --offline` on the device, approve it, then import the signed profile downloaded from the dashboard); once the Tier 2 Clash subscription is enabled it publishes over bare-IP HTTPS and the pairing address is `<VPS_IP>:<subscription port>` (default `8444`).
-- **Linux Servers / Headless Hosts**: Download a client archive from [GitHub Releases](https://github.com/je00/moonsage/releases), install `moonsaged`/`moonsage`, and run `sudo moonsage enroll`. If kernel AmneziaWG is unavailable, `moonsaged` automatically uses its embedded `amneziawg-go` driver.
-- **Generic Linux NAS (Docker)**: Follow [client/nas/README.md](client/nas/README.md) to enroll via Docker Compose.
+Open `http://127.0.0.1:9080` in your browser, sign in, and enroll your devices:
 
-Once you can reach `http://10.20.0.1:9080` directly over AWG, close the SSH tunnel. Enable Tier 2 (Single-VPS Proxy) or Tier 3 (Multi-hop & Frontdoor) from the dashboard whenever needed.
+- **Desktop (macOS / Linux / Windows)**: Install [MoonSage Desktop](https://github.com/je00/moonsage-app/releases) and pair via QR or enrollment code. Without a domain, run `sudo moonsage-server files install-profile` on the server first (offline profile import for Tier 1; bare-IP HTTPS pairing once Tier 2 subscription is enabled — see the [Deployment Guide](docs/deploy-guide.en.md)).
+- **Linux Servers / Headless Hosts**: Download the client archive from [GitHub Releases](https://github.com/je00/moonsage/releases), install `moonsaged` / `moonsage`, and run `sudo moonsage enroll`.
+- **Generic Linux NAS (Docker)**: Follow [client/nas/README.md](client/nas/README.md) to enroll with Docker Compose.
 
-![Access rules preview: add target, protocol, and port-range rules in batches](docs/images/console-desktop.png)
+![MoonSage dark dashboard: node settings, subscription controls, and batch access-rule management](docs/images/console-desktop.png)
 
-### 3. Inspect Node Topology & Live Traffic
+### 3. Switch to Direct Private Access & Inspect 3D Topology
 
-Open **内网节点 → 连接视图** (Nodes → Connections) in the dashboard to inspect the 3D topology, access rules, and live traffic rates ([Rate details](docs/node-telemetry.md)):
+Once your first device joins, verify direct access to `http://10.20.0.1:9080` over AWG and close the SSH tunnel. Enable Tier 2 or Tier 3 anytime from the dashboard, and open **内网节点 → 连接视图** (Nodes → Connections) to inspect the 3D lunar topology, allowed targets, and live traffic rates ([Rate details](docs/node-telemetry.md)):
 
-![Local demo topology view: AWG and VLESS nodes, allowed targets, ports, and live traffic rates](docs/images/topology.png)
+![MoonSage dark 3D lunar topology view: AWG and VLESS node status, allowed target ports, and live traffic rates](docs/images/topology.png)
+
+## Support Overview & Limitations
+
+| Area | Supported Scope & Limitations |
+| --- | --- |
+| Server OS & Architecture | **Debian 12 / 13** and **Ubuntu 22.04 / 24.04**, `amd64` / `arm64`, `systemd` required |
+| Networking & NAT | Working IPv4 route required; supports 1:1 NAT cloud VMs and dual-stack IPv6 public entry; **IPv6-only hosts are not supported** (AWG tunnel uses IPv4) |
+| Frontdoor SNI Passthrough | Supported on Debian 12/13 and Ubuntu 24.04; **not supported on Ubuntu 22.04** (bundled nginx 1.18 stream module lacks `realip`) |
+| Secure Boot | **Hosts with Secure Boot enabled are rejected by preflight** (unsigned AWG DKMS modules cannot load); disable Secure Boot, or enroll a MOK key and pass `--allow-secure-boot` |
+| GCP OS Login | On GCP VMs with OS Login enabled, add a local SSH public key to the admin user's `~/.ssh/authorized_keys` and verify login before running SSH hardening |
+| Desktop Clients | macOS (Apple Silicon / Intel), Linux `.deb` (Ubuntu 24.04 / Debian 13+, `amd64` / `arm64`), Windows x64 ([moonsage-app](https://github.com/je00/moonsage-app/releases)) |
+| CLI & Generic NAS | Linux / macOS / Windows CLI (`moonsaged` auto-falls back to embedded `amneziawg-go` on Linux); generic Linux Docker Compose NAS ([client/nas/README.md](client/nas/README.md)) |
 
 ## Code signing policy
 
-### Signing Status & OS Bypass Instructions
+- **Zero Telemetry & Local Keys**: MoonSage contains **no telemetry, analytics, or crash reporting**. Configuration, keys, and logs remain strictly on your own server and devices, and device private keys are generated locally.
+- **Current Signing Status**: Windows archives/installers and first-release macOS `.dmg`/CLI archives are **not yet code-signed or notarized with an Apple Developer ID**. Linux `.deb` / `.tar.gz` releases ship with `SHA256SUMS` and GitHub build provenance attestations. Always verify checksums before installing.
+- **Team Roles**: Author, code reviewer, and release approver roles are all currently held by maintainer **`je00`**.
 
-- **Windows (unsigned)**: Windows CLI archives and Desktop installers are **not code-signed**. Windows SmartScreen may display *"Windows protected your PC"*. Verify the file against `SHA256SUMS` first, then click **"More info" → "Run anyway"**.
-- **macOS (first release unsigned & unnotarized)**: First-release macOS Desktop `.dmg` installers and CLI archives are **not yet signed or notarized with an Apple Developer ID**. After verifying `SHA256SUMS`:
-  - **Desktop `.dmg` (recommended GUI steps)**: Open the `.dmg`, drag `MoonSage` into Applications, try opening it once, then go to **System Settings → Privacy & Security**, scroll to the MoonSage message, click **"Open Anyway"**, and authenticate.
-  - **CLI fallback**: For Desktop, run `xattr -dr com.apple.quarantine /Applications/MoonSage.app`. For CLI archives downloaded via browser, run `xattr -d com.apple.quarantine moonsage-macos-*.tar.gz` before extracting (archives downloaded via `curl` in a terminal do not receive the quarantine attribute).
-  - These instructions will be updated once Apple Developer notarization is enabled.
-- **Linux**: `.deb` and `.tar.gz` releases ship with `SHA256SUMS` and GitHub build provenance attestations.
+<details>
+<summary>Expand: OS bypass instructions (Windows / macOS), SHA256SUMS &amp; attestation verification, outbound network behavior</summary>
+
+### OS Bypass Instructions
+
+- **Windows (unsigned)**: SmartScreen may display *"Windows protected your PC"*. Verify `SHA256SUMS` first, then click **"More info" → "Run anyway"**.
+- **macOS (first release unsigned & unnotarized)**: Verify `SHA256SUMS`, then allow the app (these steps will be updated once Apple Developer notarization is enabled):
+  - **Desktop `.dmg` (recommended GUI steps)**: Open the `.dmg`, drag `MoonSage` into Applications, try opening it once, then open **System Settings → Privacy & Security**, locate the MoonSage prompt, click **"Open Anyway"**, and authenticate.
+  - **CLI fallback**: For Desktop, run `xattr -dr com.apple.quarantine /Applications/MoonSage.app`. For browser-downloaded CLI archives, run `xattr -d com.apple.quarantine moonsage-macos-*.tar.gz` before extracting (archives downloaded via `curl` in a terminal do not get quarantined).
 
 ### Verifying `SHA256SUMS` & Build Attestations
 
-Download both the release file and `SHA256SUMS` from the same release into one directory:
+Download both the release artifact and `SHA256SUMS` from the same release into one directory:
 
 ```bash
 # Linux
@@ -112,27 +131,22 @@ Verify GitHub Actions build provenance with GitHub CLI:
 gh attestation verify <downloaded-file> --repo je00/moonsage
 ```
 
-### Team Roles
+### Privacy & Outbound Network Connections
 
-Author, code reviewer, and release approver roles are all currently held by maintainer **`je00`**.
+Based on actual code behavior, outbound connections occur only for:
 
-### Privacy & Network Connections
+- **Your own MoonSage server & user-configured endpoints**: Your MoonSage server, configured P2P STUN servers, and any proxy exits, subscriptions, DNS/DoH, or DDNS providers you configure.
+- **Server client-package sync**: By default, `moonsage-server` syncs release manifests and archives from GitHub Releases (`je00/moonsage` and `je00/moonsage-app`). Set `SERVER_KIT_CLIENT_PACKAGE_SOURCE` to `mirror` (downloads archives from your configured mirror while reading manifests from GitHub) or `offline` (no outbound requests).
+- **Desktop App update check**: Auto-check is off by default; when triggered or enabled, it contacts GitHub Releases (`je00/moonsage-app`) and any optional mirror URL in Settings. See `PRIVACY.md` in the desktop repository.
 
-MoonSage contains **no telemetry, analytics, or crash reporting**. Configuration, keys, and logs remain strictly on your own server and devices. Based on actual code behavior, outbound connections occur only for:
+</details>
 
-- **Your own MoonSage server & user-configured endpoints**: Clients connect to your MoonSage server, configured P2P STUN servers, and any proxy exits, subscriptions, DNS/DoH, or DDNS providers you configure.
-- **Server client-package sync**: By default, `moonsage-server` syncs release manifests and archives from GitHub Releases (`je00/moonsage` and `je00/moonsage-app`). Set `SERVER_KIT_CLIENT_PACKAGE_SOURCE` to `mirror` (downloads archives from your configured mirror while still reading manifests from GitHub) or `offline` (no outbound requests).
-- **Desktop App update check**: Auto-check is off by default; when triggered or enabled, it contacts GitHub Releases (`je00/moonsage-app`) and any optional mirror URL configured in Settings. See `PRIVACY.md` in the desktop repository for details.
+## Further Reading & License
 
-## Further Reading
-
-- [Deployment Guide (English)](docs/deploy-guide.en.md) · [开源部署指南（中文）](docs/deploy-guide.md)
-- [Operations Guide (ZH)](docs/operations.md) · [SNI Passthrough (ZH)](docs/passthrough.md) · [Public IP Change Runbook (ZH)](docs/public-ip-change-runbook.md)
-- [Management Plane Security Design (ZH)](docs/management-plane-design.md) · [Client Daemon Guide (ZH)](client/README.md) · [Docker Compose NAS (ZH)](client/nas/README.md)
-- [Glossary (ZH)](GLOSSARY.md) · [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
+- **Deployment & Operations**: [Deployment Guide (English)](docs/deploy-guide.en.md) · [开源部署指南（中文）](docs/deploy-guide.md) · [Operations Guide (ZH)](docs/operations.md) · [SNI Passthrough (ZH)](docs/passthrough.md) · [Public IP Change Runbook (ZH)](docs/public-ip-change-runbook.md)
+- **Architecture & Clients**: [Management Plane Security Design (ZH)](docs/management-plane-design.md) · [Node Traffic Rates (ZH)](docs/node-telemetry.md) · [Client Daemon Guide (ZH)](client/README.md) · [Docker Compose NAS (ZH)](client/nas/README.md)
+- **Community & Governance**: [Glossary (ZH)](GLOSSARY.md) · [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
 
 > The server dashboard and CLI UI are currently primarily in Chinese; full server UI localization is planned for a future release. **Never share configuration files, subscription URLs, private keys, or backups in public issues.**
-
-## License
 
 Licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See [LICENSE](LICENSE).

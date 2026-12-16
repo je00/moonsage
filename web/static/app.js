@@ -524,6 +524,9 @@ if (activeGuide) {
   const returnStep = new URL(window.location.href).searchParams.get("returnStep");
   const step = returnStep ? document.getElementById(returnStep) : null;
   if (step) {
+    // 手工接入的几步收在「备选」里，回来时先展开。
+    const manual = step.closest("details");
+    if (manual) manual.open = true;
     window.setTimeout(() => {
       step.scrollIntoView({ behavior: "smooth", block: "center" });
       const cleanUrl = new URL(window.location.href);

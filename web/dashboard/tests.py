@@ -565,7 +565,7 @@ class DashboardTests(TestCase):
         self.assertContains(response, '<span>部署向导</span>', count=2)
         self.assertContains(response, 'href="/guides/nodes/" aria-current="page">节点接入指引</a>', count=1)
         self.assertNotContains(response, 'href="/guides/nodes/">节点部署指引</a>')
-        self.assertContains(response, "需要哪个客户端，就在对应的导入步骤安装")
+        self.assertContains(response, "电脑装 MoonSage App 后在面板批准")
         self.assertContains(response, "按顺序完成", count=1)
         for label in (">Windows</h2>", ">Linux</h2>", ">Mac</h2>", ">iPhone</h2>", ">Android</h2>"):
             self.assertContains(response, label)
@@ -598,9 +598,9 @@ class DashboardTests(TestCase):
         self.assertContains(response, "安全启用仅公钥认证", count=3)
         self.assertContains(response, "SSH 管理（可选）", count=3)
         self.assertContains(response, "SSH 管理（Termux，可选）", count=1)
-        self.assertContains(response, 'class="guide-step-kind"', count=24)
+        self.assertContains(response, 'class="guide-step-kind"', count=33)  # 电脑各 5 步加「备选」里 3 步，手机 4、5 步
         self.assertContains(response, 'class="guide-safety-grid"', count=1)
-        self.assertContains(response, "不要只用 Ping 判断", count=1)
+        self.assertContains(response, "不要只用 Ping 判断", count=3)
         self.assertNotContains(response, "不知道选哪种节点")
         self.assertNotContains(response, "进入管理页面，完成后返回")
         self.assertNotContains(response, "官方安装链接")
@@ -627,15 +627,15 @@ class DashboardTests(TestCase):
         self.assertNotContains(response, "powershell -ExecutionPolicy Bypass -File")
         self.assertContains(response, reverse("network-nodes"))
         self.assertContains(response, reverse("network-subscriptions"))
-        self.assertContains(response, 'class="guide-step-apps"', count=8)
-        self.assertContains(response, 'class="guide-step-open"', count=10)
-        self.assertContains(response, "在新标签打开", count=10)
+        self.assertContains(response, 'class="guide-step-apps"', count=11)
+        self.assertContains(response, 'class="guide-step-open"', count=13)
+        self.assertContains(response, "在新标签打开", count=13)
         self.assertNotContains(response, "guide-downloads")
         self.assertNotContains(response, '<details class="guide-extra" open')
         self.assertNotContains(response, "最终验收清单")
         html = response.content.decode("utf-8")
         manager_links = re.findall(r"<a[^>]*data-guide-manager-link[^>]*>", html)
-        self.assertEqual(len(manager_links), 10)
+        self.assertEqual(len(manager_links), 13)
         for link in manager_links:
             self.assertIn('target="_blank"', link)
             self.assertIn('rel="noopener noreferrer"', link)
@@ -643,9 +643,26 @@ class DashboardTests(TestCase):
         self.assertNotContains(response, "安装两个客户端")
         self.assertNotContains(response, "安装 Stash</strong>")
 
+        approve_url = reverse("network-device-approve")
         for platform in ("windows", "linux", "macos"):
+            panel = html.split(f'id="guide-panel-{platform}"', 1)[1].split("</section>", 1)[0]
+            # 电脑先装 App、在面板批准；AmneziaWG、Clash Verge 只在收起来的「备选」里
+            app_step = html.split(f'id="guide-{platform}-app"', 1)[1].split("</li>", 1)[0]
+            approve_step = html.split(f'id="guide-{platform}-approve"', 1)[1].split("</li>", 1)[0]
+            self.assertIn("<strong>MoonSage App</strong>", app_step)
+            self.assertIn("服务器配对地址", app_step)
+            self.assertNotIn("<strong>AmneziaWG</strong>", app_step)
+            self.assertIn(f'href="{approve_url}"', approve_step)
+            self.assertIn("公钥指纹", approve_step)
+            self.assertIn("离线导入", approve_step)
+            self.assertLess(panel.index(approve_step), panel.index('<details class="guide-manual">'))
+            manual = panel.split('<details class="guide-manual">', 1)[1].split('<span class="guide-step-kind">可选</span>', 1)[0]
             node_step = html.split(f'id="guide-{platform}-node"', 1)[1].split("</li>", 1)[0]
             subscription_step = html.split(f'id="guide-{platform}-subscription"', 1)[1].split("</li>", 1)[0]
+            self.assertIn(f'id="guide-{platform}-node"', manual)
+            self.assertIn(f'id="guide-{platform}-subscription"', manual)
+            self.assertIn("首页 → 网络设置 → 虚拟网卡模式", manual)
+            self.assertNotIn("首页 → 网络设置 → 虚拟网卡模式", panel.split('<details class="guide-manual">', 1)[0])
             self.assertIn("AmneziaWG", node_step)
             self.assertIn("#node-create", node_step)
             self.assertIn("Clash Verge", subscription_step)

@@ -39,6 +39,7 @@ REQUIRED_PUBLIC_IDS = frozenset(
         "amneziawg-backup1",
     }
 )
+AWG_SSH_GUIDANCE = "未迁移请先运行 sudo moonsage-server ssh ssh-plan 查看迁移方案，已迁移请检查 SSH 监听。"
 
 
 class PortFactsError(RuntimeError):
@@ -453,6 +454,7 @@ class PortFacts:
     def render_nft(
         self, public_interface: str, public_ipv4: str,
         awg_interface: str, awg_ipv4: str, awg_subnet: str,
+        *, require_awg_ssh: bool = False,
     ) -> str:
         for name, value in (("公网", public_interface), ("AWG", awg_interface)):
             if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,32}", value):
@@ -481,6 +483,17 @@ class PortFacts:
             missing.add("ssh-public")
         if missing:
             raise PortFactsError(f"缺少必要公网服务：{sorted(missing)}")
+        if require_awg_ssh and not any(
+            str(item["id"]).startswith("ssh-amneziawg") and item["exposure"] == "amneziawg"
+            and item["protocol"] == "tcp" and item["port"] == 22
+            and awg_ipv4 in item["bind_addresses"] and item["enabled"]
+            and item["service_active"] and item["listening"]
+            and item["port"] in sets[("amneziawg", "TCP")]
+            for item in self.listeners
+        ):
+            raise PortFactsError(
+                f"未检测到可放行的 AWG SSH 监听 {awg_ipv4}:22，未应用防火墙规则。{AWG_SSH_GUIDANCE}"
+            )
         if (self.policy.get("xray_required", any(str(item["id"]).startswith("xray-") for item in self.listeners))
                 and not any(identifier.startswith("xray-") for identifier in active_ids)):
             raise PortFactsError("缺少正在监听的公网 Xray 服务")
@@ -547,6 +560,9 @@ table inet server_kit_filter {{
         for item in self.listeners:
             if item.get("service_active") and not item.get("listening") and not item.get("on_demand"):
                 lines.append(f'异常：{item["id"]} 服务运行但未监听 {item["protocol"]}/{item["port"]}')
+                if item["id"] == "ssh-amneziawg":
+                    addresses = ",".join(str(value) for value in item["bind_addresses"])
+                    lines.append(f'AWG SSH 应监听 {addresses}:{item["port"]}。{AWG_SSH_GUIDANCE}')
                 failed = True
         for item in self.unmanaged:
             prefix = unmanaged_audit_prefix(item)
@@ -919,6 +935,7 @@ def _build_parser() -> argparse.ArgumentParser:
     render.add_argument("--awg-interface", required=True)
     render.add_argument("--awg-ipv4", required=True)
     render.add_argument("--awg-subnet", required=True)
+    render.add_argument("--require-awg-ssh", action="store_true")
     return parser
 
 
@@ -944,6 +961,7 @@ def main(argv: list[str] | None = None) -> int:
                 facts.render_nft(
                     args.public_interface, args.public_ipv4,
                     args.awg_interface, args.awg_ipv4, args.awg_subnet,
+                    require_awg_ssh=args.require_awg_ssh,
                 ),
                 encoding="utf-8", newline="\n",
             )

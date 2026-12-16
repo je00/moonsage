@@ -59,7 +59,7 @@ cat > "${ports_path}" <<'JSON'
     {"id":"amneziawg-primary","protocol":"udp","port":443,"exposure":"public","enabled":true,"service_active":true,"listening":true},
     {"id":"amneziawg-backup1","protocol":"udp","port":8443,"exposure":"public","enabled":true,"service_active":true,"listening":true},
     {"id":"amneziawg-backup2","protocol":"udp","port":1848,"exposure":"public","enabled":true,"service_active":true,"listening":true},
-    {"id":"ssh-amneziawg","protocol":"tcp","port":22,"exposure":"amneziawg","enabled":true,"service_active":true,"listening":true},
+    {"id":"ssh-amneziawg","protocol":"tcp","bind_addresses":["10.20.0.1"],"port":22,"exposure":"amneziawg","enabled":true,"service_active":true,"listening":true},
     {"id":"management-web","protocol":"tcp","port":9080,"exposure":"amneziawg","enabled":true,"service_active":true,"listening":true},
     {"id":"mosh-awg","protocol":"udp","port":60001,"exposure":"amneziawg","enabled":true,"service_active":true,"listening":false,"on_demand":true},
     {"id":"mosh-awg-60002","protocol":"udp","port":60002,"exposure":"amneziawg","enabled":true,"service_active":true,"listening":false,"on_demand":true},
@@ -86,7 +86,7 @@ cat > "${fake_security}" <<'BASH'
 #!/usr/bin/env bash
 case "${1:-}" in
   refresh-ports) exit 0 ;;
-  audit-ports) echo "端口审计通过" ;;
+  audit-ports) python3 "${PORT_FACTS_HELPER}" project audit --ports "${PORTS_PATH}" ;;
   *) exit 1 ;;
 esac
 BASH
@@ -192,6 +192,7 @@ common_env=(
   BACKUP_DIR="${server_kit_dir}/backups"
   SERVICE_PATH="${test_dir}/systemd/server-kit-firewall.service"
   SECURITY_MANAGER="${fake_security}"
+  PORT_FACTS_HELPER="${REPO_DIR}/lib/server_kit_port_facts.py"
   NFT_BIN="${fake_nft}"
   SYSTEMCTL_BIN="${fake_systemctl}"
   SYSTEMD_RUN_BIN="${fake_systemd_run}"
@@ -237,8 +238,32 @@ public_udp_line="$(grep -F 'elements = { 443, 1848, 8443 }' "${server_kit_dir}/f
 [[ "${public_udp_line}" != *60001* ]] || fail "Mosh 端口错误进入公网 UDP 集合"
 [[ "${public_udp_line}" != *60010* ]] || fail "Mosh 端口范围错误进入公网 UDP 集合"
 
+# 未迁移时清单里只有公网 SSH，审计和预览仍可通过。
+for change in 'd' 's/ssh-amneziawg/other-service/' 's/10\.20\.0\.1/10.20.0.2/' \
+    's/"listening":true/"listening":false/' 's/"enabled":true/"enabled":false/'; do
+  sed "/\"id\":\"ssh-amneziawg\"/${change}" "${ports_path}" > "${test_dir}/missing.json"
+  missing_env=("${common_env[@]}" PORTS_PATH="${test_dir}/missing.json")
+  if [[ "${change}" == d ]]; then
+    env "${missing_env[@]}" bash "${MANAGER}" plan >/dev/null
+    env "${missing_env[@]}" bash "${MANAGER}" check >/dev/null
+  fi
+  if output="$(env "${missing_env[@]}" bash "${MANAGER}" apply --yes 2>&1)"; then
+    fail "没有可用的 AWG SSH 仍然应用了规则（${change}）"
+  fi
+  if [[ "${change}" == *listening* ]]; then
+    [[ "${output}" == *"异常：ssh-amneziawg 服务运行但未监听 tcp/22"* ]] ||
+      fail "未报告已登记的 AWG SSH 监听异常：${output}"
+  fi
+  [[ "${output}" == *"10.20.0.1:22"* && "${output}" == *"sudo moonsage-server ssh ssh-plan"* &&
+     "${output}" == *"已迁移请检查 SSH 监听"* ]] ||
+    fail "未提示 AWG SSH 地址、迁移入口和监听检查：${output}"
+  [[ ! -e "${server_kit_dir}/firewall-transaction.json" && ! -e "${nft_state}" ]] ||
+    fail "拒绝应用后留下了事务或规则"
+  if grep -Fq 'systemd-run ' "${action_log}"; then fail "拒绝应用时启动了回滚计时"; fi
+done
 env "${common_env[@]}" bash "${MANAGER}" check >/dev/null
-env "${common_env[@]}" bash "${MANAGER}" apply --yes >/dev/null
+output="$(env "${common_env[@]}" bash "${MANAGER}" apply --yes)"
+[[ "${output}" == *"AWG SSH"* ]] || fail "应用后没有提醒验证 AWG SSH"
 [[ -r "${server_kit_dir}/firewall-transaction.json" ]] || fail "应用后没有事务文件"
 [[ -r "${nft_state}" ]] || fail "应用后没有加载自有表"
 grep -Fq 'systemd-run --quiet --unit=server-kit-firewall-rollback' "${action_log}" ||

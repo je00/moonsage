@@ -8,10 +8,11 @@ sockets、unit_states）照旧能用，取不到就当没有。
 from __future__ import annotations
 
 import json
-import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from lib.server_kit_port_facts import (
     CommandObservationAdapter,
@@ -275,7 +276,6 @@ class SystemListenerAuditTests(CloudFactsBase):
         self.assertEqual({item["exposure"] for item in facts.unmanaged}, {"loopback"})
 
 
-@unittest.skipIf(os.name == "nt", "替身是 sh 脚本")
 class CommandAdapterCloudTests(unittest.TestCase):
     """CommandObservationAdapter 的 sshd_bin、port_range_path 和 collect 的 --sshd、--ip-local-port-range。"""
 
@@ -283,50 +283,49 @@ class CommandAdapterCloudTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-
-    def script(self, name: str, body: str) -> Path:
-        path = self.root / name
-        path.write_text("#!/bin/sh\n" + body, encoding="utf-8")
-        path.chmod(0o755)
-        return path
+        self.port_range = self.root / "ip_local_port_range"
+        self.port_range.write_text("32768\t60999\n", encoding="utf-8")
+        # 两条用例共用命令输出，避免高负载下启动替身脚本就耗尽采集超时。
+        outputs = {
+            ("test-sshd", "-T"): (
+                "port 22\nlistenaddress [::]:22\nlistenaddress 0.0.0.0:2222\n"
+                "listenaddress 10.20.0.1:22\npasswordauthentication no\n"
+            ),
+            ("test-ss", "-H", "-lntup"): (
+                'tcp LISTEN 0 4096 0.0.0.0:2222 0.0.0.0:* users:(("systemd",pid=1,fd=50))\n'
+                'udp UNCONN 0 0 0.0.0.0:44030 0.0.0.0:* users:(("systemd-timesyn",pid=500,fd=12))\n'
+            ),
+        }
+        commands = patch("subprocess.check_output", side_effect=lambda args, **kwargs: outputs[tuple(args)])
+        self.check_output = commands.start()
+        self.addCleanup(commands.stop)
 
     def test_sshd_listen_addresses_and_port_range(self) -> None:
-        sshd = self.script("sshd", "printf 'port 22\\nlistenaddress [::]:22\\nlistenaddress 0.0.0.0:2222\\n"
-                                   "listenaddress 10.20.0.1:22\\npasswordauthentication no\\n'\n")
-        port_range = self.root / "ip_local_port_range"
-        port_range.write_text("32768\t60999\n", encoding="utf-8")
-        adapter = CommandObservationAdapter(
-            str(self.root / "ss"), str(self.root / "systemctl"), sshd_bin=str(sshd), port_range_path=str(port_range),
-        )
+        adapter = CommandObservationAdapter(sshd_bin="test-sshd", port_range_path=str(self.port_range))
         self.assertEqual(adapter.sshd_listen_addresses(), [("::", 22), ("0.0.0.0", 2222), ("10.20.0.1", 22)])
         self.assertEqual(adapter.ephemeral_port_range(), (32768, 60999))
-        missing = CommandObservationAdapter(
-            str(self.root / "ss"), str(self.root / "systemctl"),
-            sshd_bin=str(self.root / "no-sshd"), port_range_path=str(self.root / "no-range"),
-        )
-        self.assertEqual(missing.sshd_listen_addresses(), [])
-        self.assertIsNone(missing.ephemeral_port_range())
+        for error in (FileNotFoundError(), subprocess.TimeoutExpired(["test-sshd", "-T"], 5)):
+            with self.subTest(error=type(error).__name__):
+                self.check_output.side_effect = error
+                self.assertEqual(adapter.sshd_listen_addresses(), [])
+        self.port_range.unlink()
+        self.assertIsNone(adapter.ephemeral_port_range())
 
-    def test_collect_command_line_uses_sshd_and_port_range(self) -> None:
-        ss = self.script("ss", "printf '%s\\n' "
-                               "'tcp LISTEN 0 4096 0.0.0.0:22 0.0.0.0:* users:((\"systemd\",pid=1,fd=50))' "
-                               "'udp UNCONN 0 0 0.0.0.0:44030 0.0.0.0:* users:((\"systemd-timesyn\",pid=500,fd=12))'\n")
-        systemctl = self.script("systemctl", 'for unit in "$@"; do case "$unit" in show|--*) ;; *) '
-                                             "printf 'Id=%s\\nLoadState=loaded\\nActiveState=active\\n"
-                                             "UnitFileState=enabled\\n\\n' \"$unit\" ;; esac; done\n")
-        sshd = self.script("sshd", "printf 'listenaddress 0.0.0.0:22\\n'\n")
-        port_range = self.root / "ip_local_port_range"
-        port_range.write_text("32768\t60999\n", encoding="utf-8")
+    @patch("subprocess.run")
+    def test_collect_command_line_uses_sshd_and_port_range(self, run) -> None:
+        run.return_value.stdout = "Id=ssh.socket\nLoadState=loaded\nActiveState=active\nUnitFileState=enabled\n\n"
         output = self.root / "ports.json"
         missing = str(self.root / "missing")
         code = main([
             "collect", "--output", str(output), "--security", missing, "--awg", missing, "--mosh", missing,
-            "--management", missing, "--ss", str(ss), "--systemctl", str(systemctl), "--sshd", str(sshd),
-            "--ip-local-port-range", str(port_range), "--wstunnel", missing, "--frontdoor", missing,
+            "--management", missing, "--ss", "test-ss", "--systemctl", "test-systemctl", "--sshd", "test-sshd",
+            "--ip-local-port-range", str(self.port_range), "--wstunnel", missing, "--frontdoor", missing,
         ])
         self.assertEqual(code, 0)
+        self.assertEqual(run.call_args.args[0][:2], ["test-systemctl", "show"])
         facts = PortFacts.load(output)
-        self.assertNotIn(22, {item["port"] for item in facts.unmanaged})
+        self.assertIn(2222, {item["port"] for item in facts.listeners if item["service"] == "ssh.socket"})
+        self.assertEqual({item["port"] for item in facts.unmanaged}, {44030})
         self.assertFalse(facts.audit_lines()[1], facts.audit_lines()[0])
 
 

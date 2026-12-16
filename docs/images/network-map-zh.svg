@@ -1,49 +1,176 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="972" viewBox="0 0 640 972" role="img" aria-labelledby="title desc">
-  <title id="title">AWG 组网：P2P 打洞直连 + VPS 中转兜底</title>
-  <desc id="desc">每台 AWG 设备连接中心 VPS 组成内网并协调打洞，条件允许时在设备间建立低延时 P2P 直连，无法直连时自动经 VPS 中转兜底。VLESS 客户端经 VPS 单向发起对授权内网目标的访问，默认无内网权限。AWG 首次握手确认后默认全内网互通；权限按目标、TCP 或 UDP、端口范围控制，可批量添加。纯内网与单机代理模式均无需第三方机场或额外出口。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title desc">
+  <title id="title">MoonSage 组网架构：中心 VPS 星形协调、AWG P2P 打洞直连与 VLESS 单向访问</title>
+  <desc id="desc">每台 AWG 设备连接中心 VPS 组成私有内网并由 VPS 协调打洞，条件允许时设备间建立低延时 P2P 直连，跨严苛 NAT 无法直连时自动经 VPS 中转兜底，UDP 受阻时自动切换 wstunnel TCP 备用线路。VLESS 客户端经 VPS 单向发起对授权内网目标的访问，默认无内网权限。AWG 首次握手确认后默认全内网互通，可按目标、TCP 或 UDP 与端口范围批量配置权限。纯内网模式与单机代理模式均无需域名或第三方机场。</desc>
   <defs>
-    <style>text{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans CJK SC","Microsoft YaHei",sans-serif;font-size:26px;fill:#193e3b}.title{font-size:32px;font-weight:700}.heading{font-weight:700}.small{font-size:23px}.muted{fill:#526963}.node{fill:#fff;stroke:#cbd9ce;stroke-width:2}.hub{fill:#197759;stroke:#125c43;stroke-width:2}.on-hub{fill:#fff}.line{fill:none;stroke:#197759;stroke-width:3;stroke-linecap:round}</style>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#197759" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; fill: #e8f3fa; }
+      .title { font-size: 26px; font-weight: 700; letter-spacing: 0.2px; }
+      .subtitle { font-size: 14px; fill: #a0b8c7; }
+      .section { font-size: 18px; font-weight: 700; fill: #e8f3fa; }
+      .badge-text { font-size: 12px; font-weight: 700; letter-spacing: 0.4px; }
+      .node-title { font-size: 17px; font-weight: 700; fill: #e8f3fa; }
+      .node-sub { font-size: 12.5px; fill: #a0b8c7; }
+      .hub-title { font-size: 20px; font-weight: 700; fill: #90d3f2; }
+      .hub-sub { font-size: 13px; fill: #cbdfe9; }
+      .pill-text { font-size: 12.5px; font-weight: 600; }
+      .caption { font-size: 13px; fill: #a0b8c7; }
+      .body { font-size: 13.5px; fill: #cbdfe9; }
+      .sky { fill: #90d3f2; }
+      .green { fill: #a1e3bd; }
+      .amber { fill: #eac082; }
+      .soft { fill: #cbdfe9; }
+      .panel { fill: #182c39; stroke: #314958; stroke-width: 1.5; }
+      .node { fill: #122431; stroke: #314958; stroke-width: 1.5; }
+      .hub { fill: #1f3746; stroke: #63bde7; stroke-width: 2; }
+      .line { fill: none; stroke: #63bde7; stroke-width: 2.5; stroke-linecap: round; }
+      .p2p { fill: none; stroke: #74d2a1; stroke-width: 2.5; stroke-dasharray: 8 6; stroke-linecap: round; }
+    </style>
+    <radialGradient id="sky-glow" cx="35%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#173b54" stop-opacity="0.52"/>
+      <stop offset="55%" stop-color="#101d27" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#101d27" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="hub-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#63bde7" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#63bde7" stop-opacity="0"/>
+    </radialGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse">
+      <path d="M1.5 1.5 8.5 5 1.5 8.5" fill="none" stroke="#63bde7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-p2p" viewBox="0 0 10 10" refX="8.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse">
+      <path d="M1.5 1.5 8.5 5 1.5 8.5" fill="none" stroke="#74d2a1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
   </defs>
-  <rect width="640" height="972" rx="20" fill="#f5f4ee"/>
-  <text class="title" x="24" y="49">AWG 组网：P2P 直连 + VPS 兜底</text>
-  <rect x="24" y="82" width="592" height="450" rx="16" fill="#e7f4eb"/>
-  <text class="heading" x="44" y="121">AWG</text>
-  <text x="132" y="121">双向内网互联</text>
-  <rect class="node" x="244" y="148" width="152" height="60" rx="10"/>
-  <text text-anchor="middle" x="320" y="187">电脑 A</text>
-  <rect class="node" x="44" y="274" width="148" height="84" rx="10"/>
-  <text text-anchor="middle" x="118" y="325">NAS</text>
-  <rect class="node" x="448" y="274" width="148" height="84" rx="10"/>
-  <text text-anchor="middle" x="522" y="325">服务器</text>
-  <rect class="node" x="244" y="414" width="152" height="60" rx="10"/>
-  <text text-anchor="middle" x="320" y="453">电脑 B</text>
-  <path class="line" d="M320 214 V268" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
-  <path class="line" d="M198 316 H244" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
-  <path class="line" d="M396 316 H442" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
-  <path class="line" d="M320 364 V408" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
-  <path d="M396 178 C466 196 466 436 396 444" fill="none" stroke="#c0661e" stroke-width="3" stroke-dasharray="9 6" stroke-linecap="round"/>
-  <rect class="hub" x="250" y="274" width="140" height="84" rx="14"/>
-  <text class="heading on-hub" text-anchor="middle" x="320" y="310">VPS</text>
-  <text class="small on-hub" text-anchor="middle" x="320" y="341">协调与兜底</text>
-  <text class="small" text-anchor="middle" x="320" y="509">支持 AWG P2P 打洞直连 · 不通自动回退 VPS</text>
-  <rect x="24" y="548" width="592" height="200" rx="16" fill="#fff" stroke="#dbe3da" stroke-width="2"/>
-  <text class="heading" x="44" y="587">VLESS</text>
-  <text x="150" y="587">单向发起访问</text>
-  <rect class="node" x="44" y="614" width="174" height="74" rx="10"/>
-  <text text-anchor="middle" x="131" y="660">手机</text>
-  <path class="line" d="M229 651 H266" marker-end="url(#arrow)"/>
-  <rect class="node" x="278" y="614" width="92" height="74" rx="10"/>
-  <text text-anchor="middle" x="324" y="660">VPS</text>
-  <path class="line" d="M382 651 H418" marker-end="url(#arrow)"/>
-  <rect class="node" x="430" y="614" width="166" height="74" rx="10"/>
-  <text text-anchor="middle" x="513" y="660">授权目标</text>
-  <circle cx="51" cy="721" r="5" fill="#a65a14"/>
-  <text x="68" y="730">默认无内网权限</text>
-  <text x="44" y="789">AWG：首次握手确认后</text>
-  <text class="small muted" x="44" y="824">默认全内网互通；可按需收紧权限</text>
-  <text class="heading" x="44" y="868">按目标 · TCP / UDP · 端口范围授权</text>
-  <text class="muted" x="44" y="906">多条规则一起添加</text>
-  <path d="M44 927 H596" stroke="#dbe3da" stroke-width="2"/>
-  <text class="small" x="44" y="957">纯内网 / 单机代理：无需域名或第三方机场</text>
+
+  <!-- Deep moonlit canvas -->
+  <rect width="1280" height="720" rx="20" fill="#101d27"/>
+  <rect width="1280" height="720" rx="20" fill="url(#sky-glow)"/>
+  <rect x="0.75" y="0.75" width="1278.5" height="718.5" rx="19.25" fill="none" stroke="#314958" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <g transform="translate(36 26)">
+    <rect width="46" height="46" rx="11" fill="#071727" stroke="#314958" stroke-width="1"/>
+    <g transform="translate(2.5 2.5) scale(.64)" fill="#e1eaf6">
+      <path d="M27 4C13 7 4 19 4 33c0 17 13 28 29 27 5 0 10-2 14-5C29 59 15 47 15 31c0-12 4-20 12-27Z"/>
+      <path d="m29 34 20-24 11 39-31-15Z" stroke="#e1eaf6" stroke-width="1.1" fill="none" opacity=".65"/>
+      <circle cx="29" cy="34" r="2.8"/><circle cx="49" cy="10" r="3.6"/><circle cx="60" cy="49" r="3.8"/>
+    </g>
+  </g>
+  <text class="title" x="98" y="51">MoonSage 组网架构：P2P 打洞直连 + VPS 中转兜底</text>
+  <text class="subtitle" x="98" y="75">中心 VPS 星形协调 · AWG 低延时直连与自动回退 · VLESS 单向授权访问</text>
+
+  <!-- Top-right legend -->
+  <g transform="translate(886 38)">
+    <rect width="358" height="36" rx="10" fill="#182c39" stroke="#314958" stroke-width="1"/>
+    <line x1="18" y1="18" x2="46" y2="18" stroke="#63bde7" stroke-width="2.5" stroke-linecap="round"/>
+    <text class="caption soft" x="55" y="22.5">VPS 协调 / 中转</text>
+    <line x1="184" y1="18" x2="212" y2="18" stroke="#74d2a1" stroke-width="2.5" stroke-dasharray="6 4" stroke-linecap="round"/>
+    <text class="caption green" x="221" y="22.5">AWG P2P 直连</text>
+  </g>
+
+  <!-- Left Main Panel: AWG Star + P2P Mesh -->
+  <rect class="panel" x="36" y="102" width="796" height="516" rx="16"/>
+  <rect x="58" y="122" width="58" height="26" rx="13" fill="#63bde7" fill-opacity="0.16" stroke="#63bde7" stroke-opacity="0.5" stroke-width="1"/>
+  <text class="badge-text sky" x="87" y="139.5" text-anchor="middle">AWG</text>
+  <text class="section" x="128" y="141">双向内网互联</text>
+  <text class="caption" x="810" y="140" text-anchor="end">首次握手确认后默认全内网互通</text>
+  <line x1="58" y1="162" x2="810" y2="162" stroke="#314958" stroke-width="1"/>
+
+  <!-- Subtle halo behind central VPS -->
+  <ellipse cx="434" cy="364" rx="160" ry="108" fill="url(#hub-glow)"/>
+
+  <!-- P2P curved direct links -->
+  <path class="p2p" d="M342 222 C226 222 162 252 162 316" marker-start="url(#arrow-p2p)" marker-end="url(#arrow-p2p)"/>
+  <path class="p2p" d="M526 506 C642 506 706 476 706 412" marker-start="url(#arrow-p2p)" marker-end="url(#arrow-p2p)"/>
+
+  <!-- P2P callout pills -->
+  <rect x="136" y="216" width="134" height="28" rx="14" fill="#101d27" stroke="#74d2a1" stroke-opacity="0.7" stroke-width="1.2"/>
+  <text class="pill-text green" x="203" y="234.5" text-anchor="middle">P2P 打洞直连</text>
+
+  <rect x="602" y="484" width="134" height="28" rx="14" fill="#101d27" stroke="#74d2a1" stroke-opacity="0.7" stroke-width="1.2"/>
+  <text class="pill-text green" x="669" y="502.5" text-anchor="middle">低延时直连</text>
+
+  <!-- Relay fallback note in top-right quadrant of AWG panel -->
+  <rect x="572" y="212" width="210" height="46" rx="10" fill="#122431" stroke="#eac082" stroke-opacity="0.5" stroke-width="1.2"/>
+  <circle cx="590" cy="235" r="4" fill="#eac082"/>
+  <text class="pill-text amber" x="602" y="231">无法直连自动兜底</text>
+  <text class="node-sub" x="602" y="248">经 VPS 中转 · wstunnel TCP</text>
+
+  <!-- Star topology straight lines (4 double-headed) -->
+  <path class="line" d="M434 260 V310" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <path class="line" d="M250 364 H338" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <path class="line" d="M530 364 H618" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <path class="line" d="M434 418 V468" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+
+  <!-- Leaf nodes -->
+  <rect class="node" x="350" y="186" width="168" height="68" rx="12"/>
+  <text class="node-title" x="434" y="216" text-anchor="middle">电脑 A</text>
+  <text class="node-sub" x="434" y="238" text-anchor="middle">桌面端 / 移动办公</text>
+
+  <rect class="node" x="76" y="324" width="168" height="80" rx="12"/>
+  <text class="node-title" x="160" y="359" text-anchor="middle">家庭 NAS</text>
+  <text class="node-sub" x="160" y="382" text-anchor="middle">Docker / Linux</text>
+
+  <rect class="node" x="624" y="324" width="168" height="80" rx="12"/>
+  <text class="node-title" x="708" y="359" text-anchor="middle">内网服务器</text>
+  <text class="node-sub" x="708" y="382" text-anchor="middle">moonsaged 守护</text>
+
+  <rect class="node" x="350" y="474" width="168" height="68" rx="12"/>
+  <text class="node-title" x="434" y="504" text-anchor="middle">电脑 B</text>
+  <text class="node-sub" x="434" y="526" text-anchor="middle">家中主力机 / CLI</text>
+
+  <!-- Central Hub: VPS -->
+  <rect class="hub" x="344" y="316" width="180" height="96" rx="16"/>
+  <text class="hub-title" x="434" y="351" text-anchor="middle">中心 VPS</text>
+  <text class="hub-sub" x="434" y="375" text-anchor="middle">星形协调 · 兜底中转</text>
+  <text class="node-sub sky" x="434" y="396" text-anchor="middle">10.20.0.1 内网面板</text>
+
+  <!-- AWG Panel Footer -->
+  <rect x="58" y="564" width="752" height="36" rx="8" fill="#122431" stroke="#314958" stroke-width="1"/>
+  <text class="caption soft" x="434" y="586.5" text-anchor="middle">设备私钥均在本地生成 · VPS 仅保存公钥与预共享密钥 · 支持无内核模块自动回退 amneziawg-go</text>
+
+  <!-- Right Column Top: VLESS One-Way Access -->
+  <rect class="panel" x="854" y="102" width="390" height="358" rx="16"/>
+  <rect x="876" y="122" width="70" height="26" rx="13" fill="#eac082" fill-opacity="0.16" stroke="#eac082" stroke-opacity="0.55" stroke-width="1"/>
+  <text class="badge-text amber" x="911" y="139.5" text-anchor="middle">VLESS</text>
+  <text class="section" x="958" y="141">单向发起访问</text>
+  <line x1="876" y1="162" x2="1222" y2="162" stroke="#314958" stroke-width="1"/>
+
+  <!-- VLESS vertical chain (2 single-headed straight lines) -->
+  <rect class="node" x="914" y="178" width="270" height="52" rx="11"/>
+  <text class="node-title" x="1049" y="203" text-anchor="middle">手机 / 代理客户端</text>
+  <text class="node-sub" x="1049" y="221" text-anchor="middle">VLESS REALITY 入站</text>
+
+  <path class="line" d="M1049 236 V268" marker-end="url(#arrow)"/>
+
+  <rect class="hub" x="959" y="274" width="180" height="46" rx="11"/>
+  <text class="node-title sky" x="1049" y="302.5" text-anchor="middle">中心 VPS</text>
+
+  <path class="line" d="M1049 326 V358" marker-end="url(#arrow)"/>
+
+  <rect class="node" x="914" y="364" width="270" height="50" rx="11"/>
+  <text class="node-title" x="1049" y="394" text-anchor="middle">仅限授权内网目标</text>
+
+  <circle cx="888" cy="438" r="4.5" fill="#eac082"/>
+  <text class="caption amber" x="902" y="442.5">默认无内网权限，须显式放行目标与端口</text>
+
+  <!-- Right Column Bottom: Access Control -->
+  <rect class="panel" x="854" y="480" width="390" height="138" rx="16"/>
+  <text class="section sky" x="876" y="512">按目标 · TCP / UDP · 端口范围授权</text>
+  <text class="body" x="876" y="544">• 面板批量添加规则，随时收紧或放行</text>
+  <text class="body" x="876" y="572">• 仅内网可访问控制面板，高风险操作自动回滚</text>
+  <text class="caption green" x="876" y="599">• 纯内网与单机代理模式均无需域名或第三方机场</text>
+
+  <!-- Bottom Progressive Tiers Strip -->
+  <rect class="panel" x="36" y="636" width="1208" height="54" rx="12"/>
+  <circle cx="64" cy="663" r="5" fill="#63bde7"/>
+  <text class="body" x="78" y="667.5"><tspan font-weight="700" class="sky">纯内网模式</tspan> · 裸 VPS 组网 + P2P 直连</text>
+
+  <line x1="432" y1="650" x2="432" y2="676" stroke="#314958" stroke-width="1"/>
+  <circle cx="458" cy="663" r="5" fill="#74d2a1"/>
+  <text class="body" x="472" y="667.5"><tspan font-weight="700" class="green">单机代理模式</tspan> · 同机 VLESS + 分流订阅</text>
+
+  <line x1="838" y1="650" x2="838" y2="676" stroke="#314958" stroke-width="1"/>
+  <circle cx="864" cy="663" r="5" fill="#eac082"/>
+  <text class="body" x="878" y="667.5"><tspan font-weight="700" class="amber">多跳进阶模式</tspan> · 多出口 / 前门诱饵站 / SNI</text>
 </svg>

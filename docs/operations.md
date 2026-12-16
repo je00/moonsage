@@ -124,7 +124,8 @@ moonsage-server ssh harden-ssh-auth
 moonsage-server ssh confirm-ssh-auth --yes
 ```
 
-防火墙会读取 `/etc/server-kit/ports.json` 生成候选规则，但扫描结果不会自动应用：
+防火墙用 `/etc/server-kit/ports.json` 生成候选规则。`plan` 和 `check` 可以在 SSH 迁移前运行。
+`apply` 要求 SSH 已在 AWG 服务器 IPv4 的 22 端口监听。缺少该监听时，命令会在启动回滚计时前退出，现有规则保持不变。
 
 ```bash
 moonsage-server firewall plan

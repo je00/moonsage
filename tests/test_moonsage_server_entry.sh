@@ -129,6 +129,10 @@ done
 # 经真软链调真入口：help 不碰系统
 real_help="$("${bin_dir}/moonsage-server" help)"
 grep -Fq 'moonsage-server init' <<< "${real_help}" || fail "经 /usr/local/bin 软链调 moonsage-server help 没有列出 init"
+firewall_help="$("${bin_dir}/moonsage-server" firewall --help)"
+grep -Eq '^[[:space:]]*moonsage-server firewall plan([[:space:]]|$)' <<< "${firewall_help}" ||
+  fail "防火墙帮助没有列出 moonsage-server firewall plan"
+[[ "${firewall_help}" != *debian_firewall_manager.sh* ]] || fail "防火墙帮助仍在显示内部脚本路径"
 
 # 给人看的提示写 moonsage-server，不再叫人敲 server-kit 或 bash …/debian_*.sh
 sk_help="$(bash "${REPO_DIR}/server-kit" help)"

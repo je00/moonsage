@@ -131,7 +131,7 @@ generate_candidate() {
     --public-ipv4 "${public_ipv4}" \
     --awg-interface "${awg_interface}" \
     --awg-ipv4 "${awg_ipv4}" \
-    --awg-subnet "${awg_subnet}"; then
+    --awg-subnet "${awg_subnet}" "$@"; then
     rm -f -- "${temp_path}"
     return 1
   fi
@@ -331,7 +331,7 @@ apply_candidate() {
     return 1
   fi
   refresh_and_audit_ports
-  generate_candidate
+  generate_candidate --require-awg-ssh
   check_rules_file "${CANDIDATE_PATH}"
   create_transaction
   if ! schedule_rollback; then
@@ -1011,39 +1011,40 @@ stop_firewall() {
 }
 
 usage() {
-  cat <<EOF
-server-kit 防火墙管理器
+  cat <<'EOF'
+MoonSage 防火墙管理器
 
 查看与校验：
-  $0 plan                         扫描端口并显示候选规则
-  $0 check                        扫描端口并执行 nft --check
-  $0 status                       查看运行状态和规则
-  $0 audit-runtime                核对 systemd、内核规则表和持久规则
-  $0 refresh-service              刷新开机恢复服务并校准当前公网接口
+  moonsage-server firewall plan                    扫描端口并显示候选规则
+  moonsage-server firewall check                   扫描端口并执行 nft --check
+  moonsage-server firewall status                  查看运行状态和规则
+  moonsage-server firewall audit-runtime           核对 systemd、内核规则表和持久规则
+  moonsage-server firewall refresh-service         刷新开机恢复服务并校准当前公网接口
 
 事务应用：
-  $0 apply --yes                  应用候选规则并启动自动回滚
-  $0 confirm --yes                独立验证后确认并持久化
-  $0 rollback                     立即回滚待确认规则
+  moonsage-server firewall apply --yes             检查 AWG SSH 监听后应用候选规则并启动自动回滚
+  moonsage-server firewall confirm --yes           独立验证后确认并持久化
+  moonsage-server firewall rollback                立即回滚待确认规则
 
 证书临时端口：
-  $0 open-temporary 80 [秒]       临时开放 Certbot TCP 80
-  $0 close-temporary 80           提前关闭临时端口
+  moonsage-server firewall open-temporary 80 [秒]  临时开放 Certbot TCP 80
+  moonsage-server firewall close-temporary 80      提前关闭临时端口
 
 安全事务临时端口：
-  $0 open-transaction-temporary <端口> [秒] --yes
-  $0 close-transaction-temporary <端口> --yes
+  moonsage-server firewall open-transaction-temporary <端口> [秒] --yes
+  moonsage-server firewall close-transaction-temporary <端口> --yes
 
 自定义端口：
-  $0 open-port <端口> <public|awg> <tcp|udp|both> <秒|permanent> --yes
-                                   开放限时或永久自定义端口
-  $0 close-port <端口> <public|awg> <tcp|udp|both> --yes
-  $0 verify-port <open|close> <端口> <public|awg> <tcp|udp|both> <秒|permanent> [--json]
-                                   提前关闭自定义端口
-  $0 list-ports [--json]           查看自定义端口与剩余时间
+  moonsage-server firewall open-port <端口> <public|awg> <tcp|udp|both> <秒|permanent> --yes
+                                                   开放限时或永久自定义端口
+  moonsage-server firewall close-port <端口> <public|awg> <tcp|udp|both> --yes
+                                                   提前关闭自定义端口
+  moonsage-server firewall verify-port <open|close> <端口> <public|awg> <tcp|udp|both> <秒|permanent> [--json]
+                                                   核对自定义端口是否已按要求开放或关闭
+  moonsage-server firewall list-ports [--json]     查看自定义端口与剩余时间
 
 管理：
-  $0 stop --yes                   停止并卸载运行中的自有表
+  moonsage-server firewall stop --yes              停止并卸载运行中的自有表
 
 扫描只生成候选规则，不会自动应用。未托管端口默认拒绝。
 EOF
