@@ -11,7 +11,7 @@
 # moonsaged 自己建网卡（内嵌 amneziawg-go），不用装 AmneziaWG App；AmneziaWG App 里同一个节点的隧道开着时不装。
 # 找不到面板下载的两份配置（新设备）时转 moonsage enroll：本机生成钥匙、终端里出二维码，在已连内网的设备上批准（设计 7.4，Z8e）。
 # 第一个参数是 --no-setup 时只放程序，不 import、不登记（App 的向导自己登记；Z8g 把包打进 App 以后由它调）。
-# 已经装过的再跑一遍：只换二进制、重启服务（升级）。卸载：sudo /usr/local/libexec/moonsage/moonsage uninstall。
+# 已经装过的再跑一遍：先在暂存目录预检，由 launchd 独立切换并在失败时换回旧版。卸载：sudo /usr/local/libexec/moonsage/moonsage uninstall。
 set -eu
 umask 022
 NO_SETUP=0
@@ -78,7 +78,10 @@ for f in SHA256SUMS moonsaged moonsage wstunnel ARCH VERSION; do
   [ -f "$PKG_DIR/$f" ] && [ ! -L "$PKG_DIR/$f" ] || die "安装包不完整：没有 $f"
   cat "$PKG_DIR/$f" >"$STAGE/$f"
 done
-(cd "$STAGE" && grep -v ' moonsage-install\.sh$' SHA256SUMS | shasum -a 256 -c -s) ||
+(cd "$STAGE" && for f in moonsaged moonsage wstunnel ARCH VERSION; do
+  expected=$(awk -v name="$f" '$2 == name {print $1}' SHA256SUMS)
+  [ "$expected" = "$(shasum -a 256 "$f" | cut -d' ' -f1)" ] || exit 1
+done) ||
   die "包里的文件和 SHA256SUMS 对不上（坏了或不全），重新下载，核过 sha256 再装"
 
 say "[2/3] 放程序"
@@ -87,15 +90,27 @@ say "[2/3] 放程序"
 #   - 浏览器下载的包解开后每个文件都带 com.apple.quarantine，没签名的程序带着它一跑就被系统杀掉（Killed: 9，
 #     11-17 在 macOS 15.6.1 虚拟机里实测过；cp 加 -X 也会带过去）。这里用 cat 写，不带扩展属性，最后再核一遍。
 put() {
+  if [ ! -L "$2" ] && [ -f "$2" ] && [ "$(stat -f '%u:%g:%Lp:%l' "$2")" = 0:0:755:1 ] &&
+    [ "$(/bin/ls -lde "$2" | wc -l)" -eq 1 ] && ! xattr -p com.apple.quarantine "$2" >/dev/null 2>&1 &&
+    cmp -s "$STAGE/$1" "$2"; then
+    return 0
+  fi
   tmp=$(mktemp "$(dirname "$2")/.moonsage.XXXXXX")
   cat "$STAGE/$1" >"$tmp"
   xattr -d com.apple.quarantine "$tmp" 2>/dev/null || true
   if xattr -p com.apple.quarantine "$tmp" >/dev/null 2>&1; then rm -f "$tmp"; die "去不掉 $2 的隔离标记"; fi
   chown root:wheel "$tmp" && chmod 0755 "$tmp" && mv -f "$tmp" "$2"
 }
-put moonsaged "$SBIN"
-put wstunnel "$LIB/wstunnel"
-put moonsage "$CLI"
+if [ -f /var/db/moonsage/install.json ]; then
+  # 不能先盖掉旧版。只运行已经核过摘要、签名的私有副本，等 launchd 返回切换结果。
+  chmod 0755 "$STAGE/moonsage"
+  codesign --verify --strict "$STAGE/moonsage" || die "moonsage 签名校验失败"
+  "$STAGE/moonsage" mac-update install
+else
+  put moonsaged "$SBIN"
+  put wstunnel "$LIB/wstunnel"
+  put moonsage "$CLI"
+fi
 ln -sfh "$CLI" "$BIN"
 bin_mode=$(stat -f %Lp "$BIN_DIR")
 case "$(stat -f %u "$BIN_DIR"):$bin_mode" in
@@ -109,8 +124,7 @@ fi
 say "  $SBIN、$LIB/wstunnel、$BIN（$(cat "$STAGE/VERSION")）"
 
 if [ -f /var/db/moonsage/install.json ]; then
-  say "[3/3] 已经装过：更新 launchd 配置、重启 moonsaged（升级）"
-  "$CLI" refresh
+  say "[3/3] 已核对运行中的 moonsaged 和 launchd 配置"
   say "看现状 moonsage status；诊断 sudo $CLI doctor"
   exit 0
 fi

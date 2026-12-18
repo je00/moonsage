@@ -47,7 +47,17 @@ func localHostName() string {
 }
 
 var platformCmds = map[string]func(args []string, out, errw io.Writer) int{
-	"install":   runWinInstall,
+	"install": runWinInstall,
+	"install-worker": func(args []string, out, errw io.Writer) int {
+		if len(args) != 0 {
+			return 2
+		}
+		if err := setup.WinInstallWorker(realEnv(out, defaultSocket())); err != nil {
+			fmt.Fprintln(errw, err)
+			return 1
+		}
+		return 0
+	},
 	"wfp-clear": runWFPClear,
 }
 
@@ -61,7 +71,7 @@ func runWinInstall(args []string, out, errw io.Writer) int {
 		fmt.Fprintln(errw, "用法：moonsage install --pkg-dir <包解开的目录>")
 		return 2
 	}
-	if err := setup.WinInstall(context.Background(), realEnv(out, defaultSocket()), setup.WinInstallOpts{PkgDir: *pkg}); err != nil {
+	if err := setup.WinInstallJob(context.Background(), realEnv(out, defaultSocket()), setup.WinInstallOpts{PkgDir: *pkg}); err != nil {
 		fmt.Fprintln(errw, "moonsage install："+err.Error())
 		return 1
 	}

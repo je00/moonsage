@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -10,10 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
 
+	"moonsage/client/internal/desktop"
 	"moonsage/client/internal/machine"
 )
 
@@ -53,6 +56,7 @@ type Config struct {
 	// killswitch.json，由 moonsage killswitch on|off（要 root）改。
 	Killswitch *KillswitchConfig `json:"killswitch,omitempty"`
 	Warnings   []string          `json:"-"`
+	Desktop    desktop.Info      `json:"-"` // 启动记录和断网保护共用同一次读取，含权限不合格时的回退结果
 }
 
 // KillswitchConfig 是断网保护的配置。
@@ -107,6 +111,22 @@ func Defaults() Config {
 // LoadConfig 读配置；文件不在就用默认。
 func LoadConfig(path string) (Config, error) {
 	return loadConfig(path, readConfigFile, checkPlatform, missingConfigOK)
+}
+
+// LoadConfigWithDigest hashes the same bytes that passed the platform checks.
+func LoadConfigWithDigest(path string) (Config, string, error) {
+	var digest string
+	cfg, err := loadConfig(path, func(name string) ([]byte, error) {
+		b, err := readConfigFile(name)
+		if err == nil {
+			digest = fmt.Sprintf("%x", sha256.Sum256(b))
+		}
+		return b, err
+	}, checkPlatform, missingConfigOK)
+	if err == nil && runtime.GOOS == "linux" {
+		cfg.Desktop = desktop.Read()
+	}
+	return cfg, digest, err
 }
 
 // loadConfig 是 LoadConfig 的身子，读、核两步和「配置不在行不行」由平台给（测试里换掉）：

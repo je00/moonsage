@@ -8,7 +8,7 @@
 # management/binaries/wstunnel-darwin-$ARCH.json 的 binary_sha256（Z8g 起数只放在清单里，同 client/linux/package.sh）。
 # 取 wstunnel：python3 tools/fetch_binary.py wstunnel darwin-$ARCH <目录>（下载并核清单，许可证 LICENSE 放在同一目录，打进 LICENSES/）。
 # MOONSAGE_CODESIGN_IDENTITY 不为空（发布流水线配了 Developer ID 证书时设）就在算 SHA256SUMS 之前给 moonsaged、moonsage
-# 签名（强化运行时、安全时间戳），App 钉的包内摘要就是签过的这份；为空照旧不签（fork、本地；docs/oss-ci-release-方案.md 第三节）。
+# 签名（强化运行时、安全时间戳），App 钉的包内摘要就是签过的这份；为空保留 Go 签名，Intel 版补 ad-hoc 签名（fork、本地；docs/oss-ci-release-方案.md 第三节）。
 set -eu
 [ $# -ge 3 ] || { echo "用法：sh $0 <版本> <arm64|amd64> <wstunnel 二进制> [输出目录]" >&2; exit 2; }
 VERSION=$1 ARCH=$2 WST=$3 OUT=${4:-.}
@@ -39,7 +39,7 @@ cp "$WST" "$dir/wstunnel"
 chmod 0755 "$dir/moonsaged" "$dir/moonsage" "$dir/wstunnel" "$dir/moonsage-install.sh"
 # 第三方许可证：moonsaged 里编进了 amneziawg-go（MIT）和 golang.org/x 的库（BSD-3），包里带 wstunnel（BSD-3）
 modcache=$(cd "$CLIENT" && go env GOMODCACHE)
-for m in $(cd "$CLIENT" && GOOS=darwin GOARCH="$ARCH" go list -deps -f '{{with .Module}}{{.Path}}@{{.Version}}{{end}}' ./cmd/moonsaged 2>/dev/null | sort -u); do
+for m in $(cd "$CLIENT" && GOOS=darwin GOARCH="$ARCH" go list -deps -f '{{with .Module}}{{.Path}}@{{.Version}}{{end}}' ./cmd/moonsaged ./cmd/moonsage 2>/dev/null | sort -u); do
   case "$m" in moonsage/*|@*|*@) continue ;; esac
   src="$modcache/$(echo "$m" | sed 's/[A-Z]/!&/g' | tr 'A-Z' 'a-z')/LICENSE"
   [ -f "$src" ] && cp "$src" "$dir/LICENSES/$(echo "${m%@*}" | tr '/' '_').LICENSE"
@@ -49,6 +49,9 @@ for f in "$goroot/LICENSE" "$goroot/../LICENSE"; do [ -f "$f" ] && { cp "$f" "$d
 cp "$(dirname "$WST")/LICENSE" "$dir/LICENSES/wstunnel.LICENSE"
 if [ -n "${MOONSAGE_CODESIGN_IDENTITY:-}" ]; then
   codesign --force --options runtime --timestamp --sign "$MOONSAGE_CODESIGN_IDENTITY" "$dir/moonsaged" "$dir/moonsage"
+elif [ "$ARCH" = amd64 ] && command -v codesign >/dev/null; then
+  # Go only adds the platform ad-hoc signature automatically on arm64.
+  codesign --sign - "$dir/moonsaged" "$dir/moonsage"
 fi
 echo "darwin-$ARCH" >"$dir/ARCH"
 echo "$VERSION" >"$dir/VERSION"

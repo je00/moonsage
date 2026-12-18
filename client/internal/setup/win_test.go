@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,20 +24,24 @@ import (
 // fakeWin 是假的 SCM、WFP、ACL：记下做了什么。目录的权限记在 tree 里（路径 → 那一项的属主、DACL、是不是链接），
 // 可不可信用和真的同一份纯判断（winsec.CheckInstalled）判，不是「调过设权限就当可信」（审查 B1、复审 L1）。
 type fakeWin struct {
-	tree              map[string]winsec.Entry
-	exists, running   bool
-	created           []string // exe、config
-	base              []wfp.Filter
-	baseCalls         int
-	cleared           bool
-	stopErr, clearErr error
-	clearOnce         error    // ClearWFP 只有下一次回这个错（审查 L4：重试一次）
-	devErr            error    // RemoveTunnelDevice 回的错
-	rmdevs            []string // RemoveTunnelDevice 删过的实例 ID
-	fwRule            string   // Defender 进站规则的程序（空是没有）
-	fwErr             error    // SetFirewallRule、RemoveFirewallRule 回的错
-	log               []string
-	deps              []string // 服务现在的依赖（CreateService 照 ServiceDeps 设）
+	preflightErr, proxyErr error
+	check                  func(context.Context, Paths, daemonHealth) error
+	tree                   map[string]winsec.Entry
+	exists, running        bool
+	created                []string // exe、config
+	base                   []wfp.Filter
+	baseCalls              int
+	cleared                bool
+	stopErr, clearErr      error
+	stopWait               time.Duration
+	lastStart              time.Time
+	clearOnce              error    // ClearWFP 只有下一次回这个错（审查 L4：重试一次）
+	devErr                 error    // RemoveTunnelDevice 回的错
+	rmdevs                 []string // RemoveTunnelDevice 删过的实例 ID
+	fwRule                 string   // Defender 进站规则的程序（空是没有）
+	fwErr                  error    // SetFirewallRule、RemoveFirewallRule 回的错
+	log                    []string
+	deps                   []string // 服务现在的依赖（CreateService 照 ServiceDeps 设）
 }
 
 func newFakeWin() *fakeWin { return &fakeWin{tree: map[string]winsec.Entry{}} }
@@ -111,7 +116,16 @@ func (f *fakeWin) CheckDir(p string) string {
 	return winsec.CheckTree(es, winsec.CheckInstalled)
 }
 func (f *fakeWin) ServiceState() (bool, bool, error) { return f.exists, f.running, nil }
-func (f *fakeWin) FixServiceDeps() (bool, error) {
+func (f *fakeWin) InstalledPID(p Paths) (int, error) {
+	if !slices.Equal(f.created, []string{p.Sbin, p.Config()}) || !slices.Equal(f.deps, ServiceDeps) {
+		return 0, nil
+	}
+	return os.Getpid(), nil
+}
+func (f *fakeWin) FixServiceConfig(p Paths) (bool, error) {
+	if f.exists {
+		f.created = []string{p.Sbin, p.Config()}
+	}
 	if !f.exists || strings.Join(f.deps, ",") == strings.Join(ServiceDeps, ",") {
 		return false, nil
 	}
@@ -128,9 +142,11 @@ func (f *fakeWin) CreateService(exe, cfg string) error {
 func (f *fakeWin) StartService() error {
 	f.running = true
 	f.log = append(f.log, "start")
+	f.lastStart = time.Now()
 	return nil
 }
-func (f *fakeWin) StopService(time.Duration) error {
+func (f *fakeWin) StopService(wait time.Duration) error {
+	f.stopWait = wait
 	f.log = append(f.log, "stop")
 	if f.stopErr != nil {
 		return f.stopErr
@@ -292,7 +308,7 @@ func TestWinInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 假服务没设依赖：升级时改成 ServiceDeps（Z9b）；也没有 Defender 规则：升级时补上（Z9d，主线 11-19）
-	if strings.Join(f.log, ",") != "secure,secure,stop,fix-deps,fw read,fw add,start" {
+	if strings.Join(f.log, ",") != "secure,secure,stop,fix-deps,start,fw read,fw add" {
 		t.Errorf("升级要先停再起：%v", f.log)
 	}
 }
@@ -646,7 +662,7 @@ func TestWinInstallSwapRollback(t *testing.T) {
 			t.Errorf("留下了 %s", e.Name())
 		}
 	}
-	if strings.Join(f.log, ",") != "secure,secure,stop,fix-deps,fw read,fw add,start" || !f.running {
+	if strings.Join(f.log, ",") != "secure,secure,stop,fix-deps,start,fw read,fw add" || !f.running {
 		t.Errorf("换不成也要把服务起回来：%v", f.log)
 	}
 }

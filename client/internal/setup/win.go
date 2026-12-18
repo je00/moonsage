@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/netip"
@@ -14,7 +15,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -60,12 +60,17 @@ type WinSys interface {
 	CheckDir(path string) string
 	// ServiceState：服务在不在、在不在跑。
 	ServiceState() (exists, running bool, err error)
+	// InstalledPID returns zero if the SCM settings or service state differ.
+	InstalledPID(p Paths) (int, error)
 	// CreateService 注册服务（D2）：自动启动、LocalSystem、依赖 ServiceDeps、SidType unrestricted、恢复动作，
 	// 注册事件日志来源。exe 是 moonsaged.exe，config 是它的 -config。
 	CreateService(exe, config string) error
-	// FixServiceDeps：已装的服务依赖不是 ServiceDeps 就改过来（Z9a 装的只依赖 Nsi、TcpIp）；服务不在、本来就对回 false。
-	FixServiceDeps() (changed bool, err error)
+	// FixServiceConfig 核对并修复已装服务的启动参数、依赖和恢复策略。
+	FixServiceConfig(p Paths) (changed bool, err error)
 	StartService() error
+	Preflight(context.Context, Paths, string) (daemonHealth, error)
+	CheckDaemon(context.Context, Paths, daemonHealth) error
+	ProxyReady() error
 	// StopService 停服务，等 SCM 报停、进程没了，最多 wait；等不到回错（D7 第 1 步）。
 	StopService(wait time.Duration) error
 	DeleteService() error
@@ -229,7 +234,7 @@ func (enrollWin) start(_ context.Context, e *Env, m *Manifest) error {
 			return fmt.Errorf("注册服务：%w", err)
 		}
 	} else {
-		fixDeps(e, ws)
+		fixServiceConfig(e, ws)
 	}
 	if err := applyBase(e, ws, m); err != nil {
 		return err
@@ -248,12 +253,12 @@ func (enrollWin) start(_ context.Context, e *Env, m *Manifest) error {
 // 开 WFP 会话加，开机时 BFE 没好的话头一次加载失败、要等 5 秒那次核对再加。依赖了 BFE，SCM 等它起来才起 moonsaged。
 var ServiceDeps = []string{"Nsi", "TcpIp", "BFE"}
 
-// fixDeps 让已装的服务依赖 ServiceDeps（升级时跟着改）。改不成只警告：不挡升级，doctor 会报。
-func fixDeps(e *Env, ws WinSys) {
-	if changed, err := ws.FixServiceDeps(); err != nil {
-		e.say("  ! 改服务 %s 的依赖（%s）没改成：%v", winsec.ServiceName, strings.Join(ServiceDeps, "、"), err)
+// fixServiceConfig 修复已装服务的配置。改不成只警告：不挡升级，doctor 会报。
+func fixServiceConfig(e *Env, ws WinSys) {
+	if changed, err := ws.FixServiceConfig(e.Paths); err != nil {
+		e.say("  ! 改服务 %s 的启动配置没改成：%v", winsec.ServiceName, err)
 	} else if changed {
-		e.say("服务 %s 的依赖改成了 %s", winsec.ServiceName, strings.Join(ServiceDeps, "、"))
+		e.say("服务 %s 的启动配置已修复", winsec.ServiceName)
 	}
 }
 
@@ -344,11 +349,10 @@ var installedDLLHashes = windows.DLLHashes
 //   - 先核 SHA256SUMS，wintun.dll、vcruntime140.dll 另外核编进 moonsage.exe 的哈希（审查低：SHA256SUMS 和程序在同一个包里）；
 //   - 数据目录、程序目录：先核整棵树，别人抢先建的、带显式写权限的、链接就拒，再换上受保护的 DACL；etc、awg、state 建的时候
 //     就带上安全描述符（审查 B1）；
-//   - 程序先全部拷成程序目录里的临时文件、逐个核过，再停服务、改名换上，最后把服务起回来（升级；审查低：原来停了服务才拷，
-//     拷一半失败就停着、新旧混着）。
+//   - 先核程序与连通基线，再原地改名。启动或健康检查失败时按已保存的清单恢复。
 //
 // 服务的注册、WFP 规则在 import、enroll 里（和 macOS 的 launchd 配置一样，跟着配置走）。
-func WinInstall(_ context.Context, e *Env, o WinInstallOpts) error {
+func WinInstall(ctx context.Context, e *Env, o WinInstallOpts) error {
 	p := e.Paths
 	if err := e.needRoot(); err != nil {
 		return err
@@ -384,7 +388,9 @@ func WinInstall(_ context.Context, e *Env, o WinInstallOpts) error {
 			return err
 		}
 	}
-	removeStale(p.Lib) // 上次升级挪开、当时删不掉的旧程序
+	if err := noWinTrial(p); err != nil {
+		return err
+	}
 	// 先全部拷好、核过（服务照常跑着）
 	staged := map[string]string{}
 	cleanup := func() {
@@ -398,38 +404,49 @@ func WinInstall(_ context.Context, e *Env, o WinInstallOpts) error {
 			cleanup()
 			return err
 		}
+		if sum, err := fileSum(filepath.Join(p.Lib, f)); err == nil && sum == sums[f] {
+			os.Remove(t)
+			continue
+		}
 		staged[f] = t
 	}
-	_, running, err := ws.ServiceState()
+	registered, running, err := ws.ServiceState()
 	if err != nil {
 		cleanup()
 		return err
 	}
-	if running {
-		e.say("服务 %s 在跑：先停，换完程序再起", winsec.ServiceName)
-		if err := ws.StopService(15 * time.Second); err != nil {
-			cleanup()
-			return fmt.Errorf("%w：程序没换（在跑的程序换不掉）", err)
+	defer cleanup()
+	if registered && !running && len(staged) != 0 {
+		return errors.New("内网服务已注册但未运行，无法核对升级前状态，请启动后再试")
+	}
+	restart := running
+	if running && (len(staged) == 0 || len(staged) == 1 && staged["moonsage.exe"] != "") {
+		pid, err := ws.InstalledPID(p)
+		if err != nil {
+			return fmt.Errorf("核对服务启动配置：%w", err)
+		}
+		_, current := matchLaunch(p, "", pid)
+		restart = !current
+		if current {
+			e.say("运行中的 moonsaged 和服务配置没变，跳过重启")
 		}
 	}
-	swapErr := swapIn(p.Lib, staged)
-	cleanup()
+	if restart {
+		return switchWinDaemon(ctx, e, ws, staged, o.PkgDir)
+	}
+	change, err := planWinFiles(p.Lib, staged)
+	if err != nil {
+		return err
+	}
+	if err := change.publish(p.Lib, staged); err != nil {
+		return errors.Join(err, change.restore(p.Lib))
+	}
+	if !registered {
+		removeStale(p.Lib)
+	}
 	if exists, _, err := ws.ServiceState(); err == nil && exists {
-		fixDeps(e, ws)
-		fixFirewall(e, ws) // 升级不补的话，Z9d 以前装的、被人删了改了的就一直缺（主线 11-19）
-	}
-	if running { // 换没换成都把服务起回来（换不成时起的是原样的旧程序）
-		if err := ws.StartService(); err != nil {
-			e.say("  ✗ 起服务：%v", err)
-			if swapErr == nil {
-				swapErr = fmt.Errorf("换完程序起服务：%w", err)
-			}
-		} else {
-			e.say("服务 %s 重新起来了", winsec.ServiceName)
-		}
-	}
-	if swapErr != nil {
-		return swapErr
+		fixServiceConfig(e, ws)
+		fixFirewall(e, ws)
 	}
 	e.say("程序放进了 %s（核过 SHA256SUMS 和钉住的 DLL 哈希）", p.Lib)
 	return nil
@@ -437,49 +454,6 @@ func WinInstall(_ context.Context, e *Env, o WinInstallOpts) error {
 
 // renameFile 是换程序时的改名（题里换成会在中途失败的）。
 var renameFile = os.Rename
-
-// swapIn 把核过的临时文件换进程序目录（复审 L3）：每个文件先把旧的改名挪开（跑着的程序改得了名、盖不掉），再把新的改进来；
-// 有一个失败，就把已经换了的全部改回去（新的挪回临时名，旧的挪回原名），程序目录照旧是一整套旧版本，不会新旧混着。
-// 全换成了才删挪开的旧文件；删不掉的（比如正在跑的 moonsage.exe 自己）留着，下次装时清（stalePrefix）。
-func swapIn(dir string, staged map[string]string) error {
-	type done struct{ name, old string } // old 是挪开的旧文件，原来没有是空
-	var ok []done
-	rollback := func() {
-		for i := len(ok) - 1; i >= 0; i-- {
-			d := ok[i]
-			dst := filepath.Join(dir, d.name)
-			renameFile(dst, staged[d.name])
-			if d.old != "" {
-				renameFile(d.old, dst)
-			}
-		}
-	}
-	for _, f := range WinPkgFiles {
-		dst := filepath.Join(dir, f)
-		old := ""
-		if exists(dst) {
-			old = filepath.Join(dir, stalePrefix+f+"."+strconv.FormatInt(time.Now().UnixNano(), 36))
-			if err := renameFile(dst, old); err != nil {
-				rollback()
-				return fmt.Errorf("换 %s 时挪不开旧的（%v）：都改回去了，程序还是原来那一套", f, err)
-			}
-		}
-		if err := renameFile(staged[f], dst); err != nil {
-			if old != "" {
-				renameFile(old, dst)
-			}
-			rollback()
-			return fmt.Errorf("换 %s 没换成（%v）：都改回去了，程序还是原来那一套", f, err)
-		}
-		ok = append(ok, done{f, old})
-	}
-	for _, d := range ok {
-		if d.old != "" {
-			os.Remove(d.old)
-		}
-	}
-	return nil
-}
 
 // stalePrefix 是升级时挪开的旧程序的名字前缀；删不掉留下的，下次 install 先清掉。
 const stalePrefix = ".old-"
@@ -528,6 +502,9 @@ func stageChecked(src, dir, name, sum string) (string, error) {
 	}
 	h := sha256.New()
 	_, err = io.Copy(io.MultiWriter(tmp, h), in)
+	if err == nil && runtime.GOOS == "windows" {
+		err = tmp.Sync()
+	}
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
@@ -557,7 +534,7 @@ func WinRefresh(_ context.Context, e *Env) error {
 	if err := applyBase(e, ws, m); err != nil {
 		return err
 	}
-	fixDeps(e, ws)
+	fixServiceConfig(e, ws)
 	fixFirewall(e, ws)
 	if _, running, err := ws.ServiceState(); err == nil && running {
 		if err := ws.StopService(15 * time.Second); err != nil {

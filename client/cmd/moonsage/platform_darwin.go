@@ -1,7 +1,10 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"flag"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -9,6 +12,7 @@ import (
 
 	"moonsage/client/internal/doctor"
 	"moonsage/client/internal/setup"
+	"moonsage/client/internal/upgrade"
 )
 
 // sudo moonsage 要以 root 跑 route、launchctl、ifconfig、dscacheutil、killall 这些命令：只从系统目录里找，
@@ -39,10 +43,58 @@ func localHostName() string {
 }
 
 // platformCmds 是只有某个平台才有的子命令（Windows 的 install、wfp-clear）。
-var platformCmds = map[string]func(args []string, out, errw io.Writer) int{}
+var platformCmds = map[string]func(args []string, out, errw io.Writer) int{
+	"upgrade": runUpgrade,
+	"upgrade-worker": func(args []string, out, errw io.Writer) int {
+		if len(args) != 0 {
+			return 1
+		}
+		code, err := upgrade.Worker(context.Background(), realEnv(out, installPaths().Socket()))
+		if err != nil {
+			fmt.Fprintln(errw, err)
+		}
+		return code
+	},
+	"mac-update": runMacUpdate,
+	"refresh":    func(_ []string, out, errw io.Writer) int { return runMacUpdate([]string{"refresh"}, out, errw) },
+}
+
+func runMacUpdate(args []string, out, errw io.Writer) int {
+	if len(args) != 1 {
+		return 1
+	}
+	code, err := setup.MacUpdate(context.Background(), realEnv(out, installPaths().Socket()), args[0])
+	if err != nil {
+		fmt.Fprintln(errw, "moonsage refresh：", err)
+	}
+	return code
+}
 
 // doctorWin：只有 Windows 有。
 var doctorWin func() doctor.WinFacts
 
 // saveReply：--reply 只有 Windows 的 App 用（Z9c C5）。
 func saveReply(string, []byte) error { return errors.New("--reply 只在 Windows 上用") }
+
+func runUpgrade(args []string, out, errw io.Writer) int {
+	fs := flag.NewFlagSet("sudo moonsage upgrade", flag.ContinueOnError)
+	fs.SetOutput(errw)
+	var source upgrade.Source
+	fs.StringVar(&source.File, "file", "", "本地 .app.tar.gz，旁边必须有同名 .sig")
+	fs.StringVar(&source.Mirror, "mirror", "", "优先使用的 HTTPS 镜像基地址")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 1
+	}
+	if fs.NArg() != 0 {
+		fs.Usage()
+		return 1
+	}
+	code, err := source.Submit(context.Background(), realEnv(out, installPaths().Socket()))
+	if err != nil {
+		fmt.Fprintln(errw, "moonsage upgrade：", err)
+	}
+	return code
+}

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -401,8 +402,46 @@ func macRoutes(m *Manifest, p Paths) ([]netip.Prefix, string) {
 	return nil, ""
 }
 
-// MacRefresh 是 macOS 上的升级（安装脚本发现已经装过时，二进制已经换好）：launchd 配置照新版本重写，变了就 bootout 再
-// bootstrap，没变就 kickstart -k（重启进程，用上新的二进制）。清单、配置都不动。
+// 切换中只向当前的 launchd 手动加载，健康后才放回开机扫描目录。
+const macTrial = "/private/var/db/io.github.je00.moonsaged.trial.plist"
+
+func launchdPID(ctx context.Context, e *Env) int {
+	out, err := e.run(ctx, "launchctl", "print", "system/"+LaunchdLabel)
+	if err != nil {
+		return 0
+	}
+	// The job can be respawned from launchd's cached settings after the
+	// on-disk plist was replaced. Check the loaded job, not just its PID.
+	p := e.Paths
+	fields := map[string]string{}
+	for _, line := range strings.Split(string(out), "\n") {
+		key, value, ok := strings.Cut(strings.TrimSpace(line), " = ")
+		if ok {
+			fields[key] = value
+		}
+	}
+	props := strings.Split(fields["properties"], " | ")
+	if fields["state"] != "running" || fields["path"] != p.Plist() && fields["path"] != macTrial ||
+		fields["program"] != p.Sbin || fields["minimum runtime"] != "2" || fields["exit timeout"] != "5" ||
+		!strings.HasPrefix(fields["spawn type"], "interactive (") ||
+		fields["stdout path"] != "/dev/null" || fields["stderr path"] != filepath.Join(p.State, "stderr.log") ||
+		!slices.Contains(props, "runatload") || !slices.Contains(props, "keepalive") {
+		return 0
+	}
+	pid, _ := strconv.Atoi(fields["pid"])
+	return pid
+}
+
+func macCurrent(ctx context.Context, e *Env) (bool, bool) {
+	p := e.Paths
+	want := []byte(LaunchdPlist(p))
+	if old, fi, err := readRegular(p.Plist(), int64(len(want))+1); err == nil && fi.Mode().Perm() == 0o644 && (p.SkipRoot || fileUID(fi) == 0) && bytes.Equal(old, want) {
+		return matchLaunch(p, p.Plist(), launchdPID(ctx, e))
+	}
+	return false, false
+}
+
+// MacRefresh 只在 launchd 已加载目标 plist 时用 kickstart。旧版没有启动记录时重新载入一次。
 func MacRefresh(ctx context.Context, e *Env) error {
 	if err := e.needRoot(); err != nil {
 		return err
@@ -413,12 +452,12 @@ func MacRefresh(ctx context.Context, e *Env) error {
 		return fmt.Errorf("没装过（%v）：用 moonsage import", err)
 	}
 	want := []byte(LaunchdPlist(p))
-	if old, _ := os.ReadFile(p.Plist()); bytes.Equal(old, want) {
-		if _, err := e.run(ctx, "launchctl", "kickstart", "-k", "system/"+LaunchdLabel); err != nil {
-			return fmt.Errorf("launchctl kickstart：%w", err)
+	if unitOK, imageOK := macCurrent(ctx, e); unitOK {
+		if imageOK {
+			e.say("运行中的 moonsaged、配置和启动项都没变，跳过重启")
+			return nil
 		}
-		e.say("换了二进制，重启了 moonsaged（launchd %s）", LaunchdLabel)
-		return nil
+		return macKickstart(ctx, e)
 	}
 	if err := m.writeFile(p.Plist(), want, 0o644); err != nil {
 		return err
@@ -434,6 +473,14 @@ func MacRefresh(ctx context.Context, e *Env) error {
 		return err
 	}
 	e.say("换了二进制、更新了 launchd 配置，重新载入了 moonsaged（launchd %s）", LaunchdLabel)
+	return nil
+}
+
+func macKickstart(ctx context.Context, e *Env) error {
+	if _, err := e.run(ctx, "launchctl", "kickstart", "-k", "system/"+LaunchdLabel); err != nil {
+		return fmt.Errorf("launchctl kickstart：%w", err)
+	}
+	e.say("程序或配置变了，重启了 moonsaged（launchd %s）", LaunchdLabel)
 	return nil
 }
 
@@ -453,7 +500,11 @@ func bootout(ctx context.Context, e *Env) error {
 		if i == 74 {
 			return fmt.Errorf("moonsaged 停了 15 秒，launchd 里还有它（%s）", LaunchdLabel)
 		}
-		time.Sleep(launchdPoll)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(launchdPoll):
+		}
 	}
 	for i := 0; ; i++ {
 		if out, err := e.run(ctx, "pgrep", "-x", "moonsaged"); err != nil || len(bytes.TrimSpace(out)) == 0 {
@@ -462,19 +513,31 @@ func bootout(ctx context.Context, e *Env) error {
 		if i == 74 {
 			return errors.New("moonsaged 停了 15 秒还没退")
 		}
-		time.Sleep(launchdPoll)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(launchdPoll):
+		}
 	}
 }
 
 // bootstrap 载入 launchd 配置；碰上还没退完的旧服务报错时隔一会儿再试，共 5 次。
 func bootstrap(ctx context.Context, e *Env) error {
+	return bootstrapFrom(ctx, e, e.Paths.Plist())
+}
+
+func bootstrapFrom(ctx context.Context, e *Env, plist string) error {
 	var err error
 	for i := 0; i < 5; i++ {
-		if _, err = e.run(ctx, "launchctl", "bootstrap", "system", e.Paths.Plist()); err == nil {
+		if _, err = e.run(ctx, "launchctl", "bootstrap", "system", plist); err == nil {
 			return nil
 		}
-		time.Sleep(5 * launchdPoll)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * launchdPoll):
+		}
 	}
 	return fmt.Errorf("launchctl bootstrap：%w（服务没载上：sudo launchctl bootstrap system %s 再试，还不行看 "+asadmin.On("darwin", "doctor")+"）",
-		err, e.Paths.Plist())
+		err, plist)
 }

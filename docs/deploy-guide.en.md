@@ -110,6 +110,10 @@ Download installers from [je00/moonsage-app Releases](https://github.com/je00/mo
 - **macOS**: `MoonSage_<version>_aarch64.dmg` (Apple Silicon) or `MoonSage_<version>_x64.dmg` (Intel). First release is unnotarized — verify `SHA256SUMS`, drag it into Applications and try opening it once (it gets blocked), then click **Open Anyway** next to the MoonSage message in **System Settings → Privacy & Security** (CLI fallback: `xattr -dr com.apple.quarantine /Applications/MoonSage.app`).
 - **Linux Desktop**: `MoonSage_<version>_amd64.deb` or `MoonSage_<version>_arm64.deb` (Ubuntu 24.04 / Debian 13+), installed via `sudo apt install ./MoonSage_<version>_<arch>.deb`.
 - **Windows**: `MoonSage_<version>_x64-setup.exe`. Unsigned — verify `SHA256SUMS`, then click **More info → Run anyway** in SmartScreen.
+  - **Defender flags `wstunnel.exe` (known since 0.7.0)**: on Windows 11 with real-time protection on (December 2026 signatures), Defender quarantines the bundled `wstunnel.exe` (the open-source WebSocket tunnel [erebe/wstunnel](https://github.com/erebe/wstunnel), used for the TCP fallback line) as `HackTool:Win32/Proxy!AMTB`, and setup stops with "moonsage install exit code 1". After verifying `SHA256SUMS`, open PowerShell as administrator, allow only this detection (`6` means Allow), then run the installer again and choose **"Add/Reinstall components"**:
+    ```powershell
+    Add-MpPreference -ThreatIDDefaultAction_Ids 2147951353 -ThreatIDDefaultAction_Actions 6
+    ```
 
 ### Linux CLI Client (amd64 / arm64)
 

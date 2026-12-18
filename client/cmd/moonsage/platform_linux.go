@@ -25,7 +25,7 @@ var doEnroll = setup.LinuxEnroll
 // Linux 电脑版（102）：断网保护的离线关法、App 向导的设置。
 var (
 	doOffline      = setup.KillswitchOffline
-	doDesktopSetup = setup.DesktopSetup
+	doDesktopSetup = setup.SubmitDesktopSetup
 	doDesktopCheck = setup.DesktopCheck
 )
 
@@ -33,7 +33,11 @@ var (
 func localHostName() string { return "" }
 
 // platformCmds 是只有某个平台才有的子命令（Windows 的 install、wfp-clear）。
-var platformCmds = map[string]func(args []string, out, errw io.Writer) int{}
+var platformCmds = map[string]func(args []string, out, errw io.Writer) int{
+	"desktop-update":  runDesktopUpdate,
+	"desktop-job":     setup.DesktopJob,
+	"desktop-recover": setup.DesktopRecover,
+}
 
 // doctorWin：只有 Windows 有。
 var doctorWin func() doctor.WinFacts

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -65,6 +66,64 @@ func (winSys) ServiceState() (bool, bool, error) {
 	return true, running, nil
 }
 
+func serviceDependencies(ds []string) string {
+	var out []string
+	for _, d := range ds {
+		out = append(out, strings.ToLower(d))
+	}
+	sort.Strings(out)
+	return strings.Join(out, ",")
+}
+
+func recoveryActions() []mgr.RecoveryAction {
+	return []mgr.RecoveryAction{{Type: mgr.ServiceRestart, Delay: time.Second}, {Type: mgr.ServiceRestart, Delay: time.Second},
+		{Type: mgr.ServiceRestart, Delay: 5 * time.Second}}
+}
+
+func serviceSettings(s *mgr.Service, p Paths) (bool, error) {
+	c, err := s.Config()
+	if err != nil {
+		return false, err
+	}
+	args, err := windows.DecomposeCommandLine(c.BinaryPathName)
+	if err != nil {
+		return false, err
+	}
+	actions, err := s.RecoveryActions()
+	if err != nil {
+		return false, err
+	}
+	period, err := s.ResetPeriod()
+	if err != nil {
+		return false, err
+	}
+	recoverFailures, err := s.RecoveryActionsOnNonCrashFailures()
+	if err != nil {
+		return false, err
+	}
+	return slices.Equal(args, []string{p.Sbin, "-config", p.Config()}) &&
+		c.ServiceType == windows.SERVICE_WIN32_OWN_PROCESS && c.StartType == mgr.StartAutomatic &&
+		!c.DelayedAutoStart && c.ErrorControl == mgr.ErrorNormal && strings.EqualFold(c.ServiceStartName, "LocalSystem") &&
+		c.SidType == windows.SERVICE_SID_TYPE_UNRESTRICTED && serviceDependencies(c.Dependencies) == serviceDependencies(ServiceDeps) &&
+		slices.Equal(actions, recoveryActions()) && period == 300 && recoverFailures, nil
+}
+
+func (winSys) InstalledPID(p Paths) (int, error) {
+	var pid int
+	err := withService(func(s *mgr.Service) error {
+		match, err := serviceSettings(s, p)
+		if err != nil || !match {
+			return err
+		}
+		st, err := s.Query()
+		if err == nil && st.State == svc.Running {
+			pid = int(st.ProcessId)
+		}
+		return err
+	})
+	return pid, err
+}
+
 // CreateService 照 D2：独立进程、自动启动、LocalSystem、依赖 ServiceDeps（Nsi、TcpIp、BFE）、服务 SID unrestricted（moonsaged 和它起的
 // wstunnel 的令牌里带 NT SERVICE\MoonSage，S1 按它核账户）。恢复动作：第 1、2 次 1 秒拉起，之后 5 秒，300 秒清零；
 // 非崩溃的失败（退出码非 0）也算（文档说「下次开机才生效」【待测】）。
@@ -87,9 +146,7 @@ func (winSys) CreateService(exe, config string) error {
 		return err
 	}
 	defer s.Close()
-	acts := []mgr.RecoveryAction{{Type: mgr.ServiceRestart, Delay: time.Second}, {Type: mgr.ServiceRestart, Delay: time.Second},
-		{Type: mgr.ServiceRestart, Delay: 5 * time.Second}}
-	if err := s.SetRecoveryActions(acts, 300); err != nil {
+	if err := s.SetRecoveryActions(recoveryActions(), 300); err != nil {
 		return fmt.Errorf("设恢复动作：%w", err)
 	}
 	if err := s.SetRecoveryActionsOnNonCrashFailures(true); err != nil {
@@ -100,35 +157,38 @@ func (winSys) CreateService(exe, config string) error {
 	return nil
 }
 
-// FixServiceDeps：依赖（不分大小写、不看先后）和 ServiceDeps 不一样就改（ChangeServiceConfig，别的配置照原样写回）。
-func (winSys) FixServiceDeps() (bool, error) {
-	m, err := mgr.Connect()
-	if err != nil {
-		return false, err
-	}
-	defer m.Disconnect()
-	s, err := m.OpenService(winsec.ServiceName)
-	if err != nil {
-		return false, nil // 没有服务
-	}
-	defer s.Close()
-	c, err := s.Config()
-	if err != nil {
-		return false, err
-	}
-	norm := func(ds []string) string {
-		var out []string
-		for _, d := range ds {
-			out = append(out, strings.ToLower(d))
+// Restore the same SCM settings that the installer verifies before skipping.
+func (winSys) FixServiceConfig(p Paths) (bool, error) {
+	var changed bool
+	err := withService(func(s *mgr.Service) error {
+		same, err := serviceSettings(s, p)
+		if err != nil || same {
+			return err
 		}
-		sort.Strings(out)
-		return strings.Join(out, ",")
-	}
-	if norm(c.Dependencies) == norm(ServiceDeps) {
+		c, err := s.Config()
+		if err != nil {
+			return err
+		}
+		c.BinaryPathName = windows.ComposeCommandLine([]string{p.Sbin, "-config", p.Config()})
+		c.ServiceType = windows.SERVICE_WIN32_OWN_PROCESS
+		c.StartType, c.DelayedAutoStart = mgr.StartAutomatic, false
+		c.ErrorControl = mgr.ErrorNormal
+		c.ServiceStartName = "LocalSystem"
+		c.SidType = windows.SERVICE_SID_TYPE_UNRESTRICTED
+		c.Dependencies = ServiceDeps
+		if err := s.UpdateConfig(c); err != nil {
+			return err
+		}
+		if err := s.SetRecoveryActions(recoveryActions(), 300); err != nil {
+			return err
+		}
+		changed = true
+		return s.SetRecoveryActionsOnNonCrashFailures(true)
+	})
+	if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
 		return false, nil
 	}
-	c.Dependencies = ServiceDeps
-	return true, s.UpdateConfig(c)
+	return changed, err
 }
 
 func (winSys) StartService() error {

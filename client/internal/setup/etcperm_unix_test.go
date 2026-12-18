@@ -361,6 +361,7 @@ func TestDesktopEtcAsOtherUser(t *testing.T) {
 	os.MkdirAll(w.p.Etc, 0o700)
 	os.Chmod(w.p.Etc, 0o700)
 	os.WriteFile(w.p.Config(), []byte("{\"secret\": 1}\n"), 0o600)
+	recordLaunch(t, w.p, w.p.Unit(UnitMain))
 
 	asNobody := func() string {
 		c := exec.Command(bin, "-test.run=^TestDesktopEtcAsOtherUserHelper$", "-test.v")
@@ -399,7 +400,7 @@ func TestDesktopEtcAsOtherUserHelper(t *testing.T) {
 	p := DefaultPaths().Under(root)
 	l := DefaultDesktopLayout().Under(root)
 	l.RootUID = 0
-	f := &dsFake{active: map[string]string{}, load: map[string]string{BootUnit: "loaded", ServiceUnit: "loaded"},
+	f := &dsFake{pid: os.Getppid(), active: map[string]string{}, load: map[string]string{UnitMain: "loaded", UnitGuard: "loaded", BootUnit: "loaded", ServiceUnit: "loaded"},
 		unitFile: map[string]string{BootUnit: "enabled"}, version: "0.7.0-abc1234"}
 	var out bytes.Buffer
 	DesktopCheck(context.Background(), &Env{Paths: p, Run: f.run, Out: &out}, l)

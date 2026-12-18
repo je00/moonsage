@@ -103,6 +103,10 @@ Once your first device joins, verify direct access to `http://10.20.0.1:9080` ov
 ### OS Bypass Instructions
 
 - **Windows (unsigned)**: SmartScreen may display *"Windows protected your PC"*. Verify `SHA256SUMS` first, then click **"More info" → "Run anyway"**.
+  - **Defender flags `wstunnel.exe` (known since 0.7.0)**: on Windows 11 with real-time protection on (December 2026 signatures), Defender quarantines the bundled `wstunnel.exe` (the open-source WebSocket tunnel [erebe/wstunnel](https://github.com/erebe/wstunnel), used for the TCP fallback line) as `HackTool:Win32/Proxy!AMTB`, and setup stops with "moonsage install exit code 1". After verifying `SHA256SUMS`, open PowerShell as administrator, allow only this detection (`6` means Allow), then run the installer again and choose **"Add/Reinstall components"**:
+    ```powershell
+    Add-MpPreference -ThreatIDDefaultAction_Ids 2147951353 -ThreatIDDefaultAction_Actions 6
+    ```
 - **macOS (first release unsigned & unnotarized)**: Verify `SHA256SUMS`, then allow the app (these steps will be updated once Apple Developer notarization is enabled):
   - **Desktop `.dmg` (recommended GUI steps)**: Open the `.dmg`, drag `MoonSage` into Applications, try opening it once, then open **System Settings → Privacy & Security**, locate the MoonSage prompt, click **"Open Anyway"**, and authenticate.
   - **CLI fallback**: For Desktop, run `xattr -dr com.apple.quarantine /Applications/MoonSage.app`. For browser-downloaded CLI archives, run `xattr -d com.apple.quarantine moonsage-macos-*.tar.gz` before extracting (archives downloaded via `curl` in a terminal do not get quarantined).

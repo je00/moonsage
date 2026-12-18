@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -16,22 +17,24 @@ import (
 
 // macWorld：DarwinPaths 挪到临时目录，面板下载的两份配置放在「下载目录」，命令换成假的。
 type macWorld struct {
-	root, dl  string
-	p         Paths
-	cmds      []string
-	ifconfig  string // 假 ifconfig 的输出
-	loaded    bool   // launchd 里有没有 moonsaged
-	linger    int    // bootout 以后 launchd 里还挂着几次（launchctl print 还答 running），这时 bootstrap 报错
-	failRoute bool   // route delete 报错
-	routeGet  string // route -n get -net 那一段的回话；默认是 moonsaged 加的黑洞（Z8b 方案 D12：卸载先核是不是自己的）
-	left      int
-	stuck     bool // bootout 以后 moonsaged 一直不退（pgrep 一直答得出）
-	out       bytes.Buffer
-	files     map[string][]byte
+	root, dl    string
+	p           Paths
+	cmds        []string
+	ifconfig    string // 假 ifconfig 的输出
+	oldThrottle bool
+	exitTimeout string
+	loaded      bool   // launchd 里有没有 moonsaged
+	linger      int    // bootout 以后 launchd 里还挂着几次（launchctl print 还答 running），这时 bootstrap 报错
+	failRoute   bool   // route delete 报错
+	routeGet    string // route -n get -net 那一段的回话；默认是 moonsaged 加的黑洞（Z8b 方案 D12：卸载先核是不是自己的）
+	left        int
+	stuck       bool // bootout 以后 moonsaged 一直不退（pgrep 一直答得出）
+	out         bytes.Buffer
+	files       map[string][]byte
 }
 
 func newMacWorld(t *testing.T) *macWorld {
-	w := &macWorld{root: t.TempDir(), files: map[string][]byte{},
+	w := &macWorld{root: t.TempDir(), exitTimeout: "5", files: map[string][]byte{},
 		ifconfig: "lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384\n\tinet 127.0.0.1 netmask 0xff000000\n" +
 			"utun1024: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1500\n\tinet 198.18.0.1 --> 198.18.0.1 netmask 0xffff0000\n"}
 	w.p = DarwinPaths().Under(w.root)
@@ -81,7 +84,14 @@ func (w *macWorld) run(_ context.Context, name string, args ...string) ([]byte, 
 		if !w.loaded {
 			return nil, os.ErrNotExist
 		}
-		return []byte("state = running\n"), nil
+		minimum := "2"
+		if w.oldThrottle {
+			minimum = "10"
+		}
+		return []byte("exit timeout = " + w.exitTimeout + "\nstate = running\n\tpid = " + strconv.Itoa(os.Getpid()) +
+			"\npath = " + w.p.Plist() + "\nprogram = " + w.p.Sbin + "\nminimum runtime = " + minimum +
+			"\nspawn type = interactive (4)\nstdout path = /dev/null\nstderr path = " + filepath.Join(w.p.State, "stderr.log") +
+			"\nproperties = keepalive | runatload | inferred program\n"), nil
 	}
 	return nil, nil
 }
@@ -231,7 +241,7 @@ func TestAddressOn(t *testing.T) {
 	}
 }
 
-// 升级：launchd 配置没变只 kickstart -k；变了（旧版本写的）重写、bootout 再 bootstrap。没装过不动。
+// 升级：只换程序才 kickstart -k；变了（旧版本写的）重写、bootout 再 bootstrap。没装过不动。
 func TestMacRefresh(t *testing.T) {
 	old := launchdPoll
 	launchdPoll = time.Millisecond
@@ -244,11 +254,17 @@ func TestMacRefresh(t *testing.T) {
 	if err := MacImport(ctx, w.env(true), w.opts(t)); err != nil {
 		t.Fatalf("%v\n%s", err, w.out.String())
 	}
+	recordLaunch(t, w.p, w.p.Plist())
+	w.cmds = nil
+	if err := MacRefresh(ctx, w.env(true)); err != nil || strings.Join(w.cmds, "|") != "launchctl print system/"+LaunchdLabel {
+		t.Fatalf("重复升级不应重启：%v %v", err, w.cmds)
+	}
+	os.WriteFile(w.p.Sbin, []byte("new"), 0o755)
 	w.cmds = nil
 	if err := MacRefresh(ctx, w.env(true)); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(w.cmds, "|") != "launchctl kickstart -k system/"+LaunchdLabel {
+	if !strings.HasSuffix(strings.Join(w.cmds, "|"), "|launchctl kickstart -k system/"+LaunchdLabel) {
 		t.Errorf("配置没变：%q", w.cmds)
 	}
 	os.WriteFile(w.p.Plist(), []byte("<plist>旧的</plist>"), 0o644)

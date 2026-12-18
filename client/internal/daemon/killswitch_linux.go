@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"moonsage/client/internal/desktop"
 	"moonsage/client/internal/killswitch"
 )
 
@@ -12,7 +11,7 @@ import (
 // 照断网保护自己的状态文件加载，不等档案（内网网段从缓存的档案读，读不了就不出那一条）。
 func startKillswitch(ctx context.Context, c Config, _ AWG, log func(string)) *ksHandle {
 	sys := killswitch.NewLinuxSys()
-	k := linuxKeeper(c, desktop.Read(), sys, log)
+	k := linuxKeeper(c, c.Desktop, sys, log)
 	if k == nil {
 		return nil
 	}

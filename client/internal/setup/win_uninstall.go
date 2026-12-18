@@ -34,6 +34,9 @@ func WinUninstallPlan(e *Env, o UninstallOpts) (*Manifest, error) {
 	if err := e.needRoot(); err != nil {
 		return nil, err
 	}
+	if err := noWinTrial(e.Paths); err != nil {
+		return nil, err
+	}
 	m, err := loadManifest(e.Paths.Manifest())
 	switch {
 	case err == nil:
@@ -195,6 +198,12 @@ func winUninstall(_ context.Context, e *Env, m *Manifest, removeBinaries bool) e
 		// 数据目录是 moonsage install 建、设的权限：装到一半退回时留着（好再 import），整个卸载才删
 		if err := os.RemoveAll(p.Replies()); err != nil {
 			note("删不掉 %s：%v", p.Replies(), err)
+		}
+		if ws.CheckDir(p.Data()) == "" {
+			os.Remove(filepath.Join(p.Data(), "upgrade.log"))
+		}
+		if ws.CheckDir(p.Lib) == "" {
+			removeStale(p.Lib)
 		}
 		removeIfEmpty(p.Data())
 		for _, f := range WinPkgFiles {

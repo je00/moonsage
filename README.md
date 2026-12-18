@@ -103,6 +103,10 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:9080:10.20.0.1:9080 -p SSH_PORT 
 ### 系统放行步骤
 
 - **Windows（未代码签名）**：首次运行可能触发 SmartScreen 提示「Windows 已保护你的电脑」。先核对 `SHA256SUMS`，确认无误后点击 **「更多信息」→「仍要运行」**。
+  - **Defender 误报 `wstunnel.exe`（0.7.0 起已知）**：开着实时保护的 Windows 11（2026-12 的特征库）会把随包的 `wstunnel.exe`（开源 WebSocket 隧道 [erebe/wstunnel](https://github.com/erebe/wstunnel)，供 TCP 备用线路用）判为 `HackTool:Win32/Proxy!AMTB` 并隔离，安装停在「放 MoonSage 内网服务的程序没成（退出码 1）」。核对 `SHA256SUMS` 无误后，以管理员身份打开 PowerShell，只放行这一项检测（`6` 是「允许」），再双击安装包选 **「添加/重新安装组件」** 装完：
+    ```powershell
+    Add-MpPreference -ThreatIDDefaultAction_Ids 2147951353 -ThreatIDDefaultAction_Actions 6
+    ```
 - **macOS（首版未签名、未公证）**：核对 `SHA256SUMS` 后按以下方式放行（启用 Apple Developer 签名公证后将更新）：
   - **桌面端 `.dmg`（推荐图形界面）**：打开 `.dmg` 将 `MoonSage` 拖入「应用程序」并双击一次，再进入 **「系统设置」→「隐私与安全性」**，找到 MoonSage 被阻止的提示点击 **「仍要打开」** 并输入密码。
   - **命令行备用**：桌面端执行 `xattr -dr com.apple.quarantine /Applications/MoonSage.app`；浏览器下载的命令行包在解包前执行 `xattr -d com.apple.quarantine moonsage-macos-*.tar.gz`（终端 `curl` 下载不受隔离标记影响）。

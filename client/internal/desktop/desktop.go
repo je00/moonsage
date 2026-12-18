@@ -26,6 +26,7 @@ var Defaults = []string{"system.slice/moonsage-service.service", "system.slice/c
 
 // Info 是读出来的样子。
 type Info struct {
+	Digest      string   // 通过属主、权限和内容检查的原始字节的 SHA-256，退回默认名单时为空
 	Present     bool     // 有这个文件（读不懂也算有）
 	CoreCgroups []string // 认内核的 cgroup 名单（读不懂时是默认的）
 	Problem     string   // 整份读不懂的原因；空是好的

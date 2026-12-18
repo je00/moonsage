@@ -3,6 +3,7 @@
 package desktop
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,7 +51,7 @@ func ReadAs(path string, uid int) Info {
 	if x.Version != Version {
 		return bad(fmt.Sprintf("版本 %d 不认识", x.Version))
 	}
-	in := Info{Present: true, CoreCgroups: []string{}}
+	in := Info{Present: true, CoreCgroups: []string{}, Digest: fmt.Sprintf("%x", sha256.Sum256(b))}
 	for _, c := range x.CoreCgroups {
 		if ServiceCgroup(c) {
 			in.CoreCgroups = append(in.CoreCgroups, c)

@@ -81,6 +81,8 @@ var pkgFiles = []string{"moonsage-install.sh", "moonsaged", "moonsage", "wstunne
 
 // DesktopOpts 是 desktop-setup 的参数。
 type DesktopOpts struct {
+	status             func(context.Context, *Env) (daemonHealth, error)
+	space              func(string, []desktopFile) error
 	Front, Name, Panel string
 	Offline            bool
 	Getenv             func(string) string                                            // 空用 os.Getenv（PKEXEC_UID、SUDO_UID）
@@ -113,6 +115,9 @@ func DesktopSetup(ctx context.Context, e *Env, l DesktopLayout, o DesktopOpts) i
 }
 
 func desktopSetup(ctx context.Context, e *Env, l DesktopLayout, o DesktopOpts) (int, error) {
+	if o.status == nil {
+		o.status = desktopStatus
+	}
 	getenv := o.Getenv
 	if getenv == nil {
 		getenv = os.Getenv
@@ -178,7 +183,17 @@ func desktopSetup(ctx context.Context, e *Env, l DesktopLayout, o DesktopOpts) (
 		want = append(want, desk.Defaults[1])
 	}
 	_, hadDesktop := os.Lstat(l.DesktopJSON)
-	changed, err := writeIfChanged(l.DesktopJSON, desk.Marshal(want), 0o644)
+	var stagedDesktop []byte
+	var changed bool
+	data := desk.Marshal(want)
+	if old, fi, rerr := readRegular(l.DesktopJSON, int64(len(data))+1); !fresh && rerr == nil && fi.Mode().Perm() == 0o644 && fileUID(fi) == l.RootUID {
+		if !bytes.Equal(old, data) {
+			changed = true
+			stagedDesktop = data
+		}
+	} else {
+		changed, err = writeIfChanged(l.DesktopJSON, data, 0o644)
+	}
 	if err != nil {
 		return 1, step("2 步（写 desktop.json）", err)
 	}
@@ -232,26 +247,20 @@ func desktopSetup(ctx context.Context, e *Env, l DesktopLayout, o DesktopOpts) (
 			return 1, step("3 步（记清单）", err)
 		}
 	default:
-		inst := installedVersion(ctx, e, p)
-		if replaceDaemon(version, inst) {
-			e.say("moonsaged %s 换成包里的 %s（再跑安装脚本，重启一次）", orNone(inst), version)
-			if out, err := e.runFor(ctx, 20*time.Minute, "sh", filepath.Join(l.Pkg, "moonsage-install.sh")); err != nil {
-				return 1, step("3 步（升级 moonsaged）", fmt.Errorf("%v %s", err, lastLine(out)))
+		// 已装好的特权服务停着，先按第 5 步的办法起回来，不能让两层同时停。
+		if unitLoaded(ctx, e, ServiceUnit) && stopped(showProp(ctx, e, "ActiveState", ServiceUnit)) {
+			if err := ensureServiceRunning(ctx, e); err != nil {
+				return 1, step("5 步（起特权服务 "+ServiceUnit+"）", err)
 			}
-		} else {
-			e.say("moonsaged %s 和包里的 %s 一样或更新：不动程序", orNone(inst), version)
-			if changed {
-				if _, err := e.systemctl(ctx, "restart", UnitMain); err != nil {
-					return 1, step("3 步（重启 moonsaged，读新的 desktop.json）", err)
-				}
-				e.say("重启了 moonsaged（读新的 desktop.json：断网保护、控制口给 sudo 组）")
-			}
+		}
+		if err := o.updateDaemon(ctx, e, l, version, changed, stagedDesktop); err != nil {
+			return 1, step("3 步（升级 moonsaged）", err)
 		}
 	}
 
 	// 4. 开机单元：只 enable 不起（现在起会拿第一档盖掉 moonsaged 的完整表，审查二轮中 3）
 	wrote, err := writeIfChanged(p.Unit(BootUnit), []byte(BootUnitText(p)), 0o644)
-	if err == nil && wrote {
+	if err == nil && (wrote || showProp(ctx, e, "NeedDaemonReload", BootUnit) == "yes") {
 		_, err = e.systemctl(ctx, "daemon-reload")
 	}
 	if err == nil && unitFileState(ctx, e, BootUnit) != "enabled" {
@@ -272,10 +281,23 @@ func desktopSetup(ctx context.Context, e *Env, l DesktopLayout, o DesktopOpts) (
 			return 1, step("5 步（起特权服务 "+ServiceUnit+"）", err)
 		}
 	} else {
+		// 只有活着的 moonsaged 才能刷新重启后的 cgroup。
+		ready, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if err := o.waitDaemon(ready, e, daemonHealth{}); err != nil {
+			return 1, step("5 步（等 moonsaged 就绪）", err)
+		}
 		e.say("装特权服务（%s）", why)
 		envv := []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "CLASH_VERGE_SERVICE_GID=" + strconv.Itoa(gid)}
 		out, err := e.runEnv(ctx, envv, l.ServiceInstall, "--install-service", "--install-core", l.CoreBin)
 		if err != nil {
+			// 安装器的最后一行是退出码。只转述固定的恢复结果，不把试配置输出带进日志。
+			switch lastLine(out) {
+			case "Error: service upgrade failed (2)":
+				err = fmt.Errorf("已换回旧版特权服务和内核并通过健康检查：%w", err)
+			case "Error: service upgrade failed (3)":
+				err = fmt.Errorf("换回失败，已保留开机恢复：%w", err)
+			}
 			return 1, step("5 步（装特权服务）", fmt.Errorf("%v %s", err, lastLine(out)))
 		}
 	}
@@ -541,47 +563,6 @@ func orNone(s string) string {
 	return s
 }
 
-// serviceUpToDate：特权服务装好的那份和包里的一样——服务程序、内核的 sha256，单元里的 ExecStart=、Group= 两行（92a 只比这两行：
-// 单元模板在 App 仓库，渲染不出一字不差的全文；复看低 3）。回一样不一样、不一样的话是哪样。
-func serviceUpToDate(ctx context.Context, e *Env, l DesktopLayout, gid int) (bool, string) {
-	for _, pair := range [][3]string{
-		{filepath.Join(l.ServiceState, "bin", "moonsage-service"), l.ServiceBin, "服务程序"},
-		{filepath.Join(l.ServiceState, "cores", filepath.Base(l.CoreBin)), l.CoreBin, "内核"},
-	} {
-		a, err1 := fileSum(pair[0])
-		b, err2 := fileSum(pair[1])
-		if err1 != nil || err2 != nil || a != b {
-			return false, pair[2] + "没装或和包里的不一样"
-		}
-	}
-	unit, err := os.ReadFile(e.Paths.Unit(ServiceUnit))
-	if err != nil {
-		return false, "单元没装"
-	}
-	execLine, group := "", ""
-	for _, line := range strings.Split(string(unit), "\n") {
-		line = strings.TrimSpace(line)
-		if v, ok := strings.CutPrefix(line, "ExecStart="); ok {
-			execLine = strings.TrimSpace(v)
-		}
-		if v, ok := strings.CutPrefix(line, "Group="); ok {
-			group = strings.TrimSpace(v)
-		}
-	}
-	if execLine != filepath.Join(l.ServiceState, "bin", "moonsage-service") {
-		return false, "单元的 ExecStart 不对"
-	}
-	if group != strconv.Itoa(gid) {
-		if g, err := user.LookupGroupId(strconv.Itoa(gid)); err != nil || group != g.Name {
-			return false, "单元的 Group 不是桌面用户的主组"
-		}
-	}
-	if !unitLoaded(ctx, e, ServiceUnit) {
-		return false, "单元没加载"
-	}
-	return true, ""
-}
-
 // ensureServiceRunning（108）：特权服务没重装时，单元 disabled 的 enable（不带 --now，同开机单元；masked 这类是人有意为之，不碰），
 // is-active 明确说没在跑（同 stopped：inactive、failed、unknown）就起它；failed 先 reset-failed（Restart=always 撞了起动限次时
 // 直接 start 会被拒）。用 start 不用 restart：判完到调用之间它自己起来了，start 是空操作，restart 会断一下 TUN。在跑时什么都不调。
@@ -656,15 +637,15 @@ func DesktopCheck(ctx context.Context, e *Env, l DesktopLayout) int {
 	case d.Present:
 		dState = "yes"
 	}
-	boot := unitLoaded(ctx, e, BootUnit) && unitFileState(ctx, e, BootUnit) == "enabled"
-	svc := unitLoaded(ctx, e, ServiceUnit)
+	boot := unitMatches(ctx, e, BootUnit, BootUnitText(p)) && unitFileState(ctx, e, BootUnit) == "enabled"
+	svc, _ := serviceUpToDate(ctx, e, l, os.Getgid())
 	verge := unitLoaded(ctx, e, "clash-verge-service.service")
 	want := []string{desk.Defaults[0]}
 	if verge {
 		want = append(want, desk.Defaults[1])
 	}
 	var todo, notes []string
-	if replaceDaemon(pkg, inst) {
+	if u := desktopChanges(ctx, e, l, pkg, inst); u.install || u.cli || u.restart {
 		todo = append(todo, "moonsaged")
 	}
 	if dState != "unknown" && (dState != "yes" || strings.Join(d.CoreCgroups, ",") != strings.Join(want, ",")) {

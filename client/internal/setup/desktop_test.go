@@ -20,13 +20,16 @@ import (
 // （一个 sh 脚本，把收到的参数、环境写进文件：核 env -i 以后只剩那几个），moonsaged 的安装脚本、systemctl 由假的 Run 接。
 
 type dsFake struct {
-	cmds      []string
-	active    map[string]string // systemctl is-active 的回答
-	load      map[string]string // systemctl show -p LoadState --value
-	unitFile  map[string]string // systemctl show -p UnitFileState --value
-	version   string            // moonsaged -version；空是没装
-	failOn    string            // 这条命令（前缀）失败
-	onInstall func(args []string)
+	cmds       []string
+	active     map[string]string // systemctl is-active 的回答
+	load       map[string]string // systemctl show -p LoadState --value
+	unitFile   map[string]string // systemctl show -p UnitFileState --value
+	pid        int
+	needReload bool
+	version    string // moonsaged -version；空是没装
+	failOn     string // 这条命令（前缀）失败
+	onInstall  func(args []string)
+	onRestart  func() error
 }
 
 func (f *dsFake) run(_ context.Context, name string, args ...string) ([]byte, error) {
@@ -45,12 +48,38 @@ func (f *dsFake) run(_ context.Context, name string, args ...string) ([]byte, er
 		if f.onInstall != nil {
 			f.onInstall(args[1:])
 		}
+	case name == "systemctl" && args[0] == "daemon-reload":
+		f.needReload = false
+	case name == "systemctl" && args[0] == "start":
+		f.active[args[1]] = "active"
+	case name == "systemctl" && args[0] == "enable":
+		f.unitFile[args[1]] = "enabled"
+	case name == "systemctl" && args[0] == "restart" && args[1] == UnitMain && f.onRestart != nil:
+		return nil, f.onRestart()
 	case name == "systemctl" && args[0] == "is-active":
 		if a := f.active[args[1]]; a != "" {
 			return []byte(a + "\n"), nil
 		}
 		return []byte("inactive\n"), errors.New("exit status 3")
+	case strings.HasSuffix(name, "moonsage-service-install"):
+		// The read-only helper renders the unit with the caller's group.
+		b, _ := os.ReadFile(filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(name))), "etc/systemd/system", ServiceUnit))
+		if !strings.Contains(string(b), "\nGroup="+args[1]+"\n") {
+			return nil, errors.New("wrong group")
+		}
+		return []byte("current\n"), nil
 	case name == "systemctl" && args[0] == "show":
+		switch args[2] {
+		case "NeedDaemonReload":
+			if args[4] == UnitMain && f.needReload {
+				return []byte("yes\n"), nil
+			}
+			return []byte("no\n"), nil
+		case "MainPID":
+			return []byte(itoaS(f.pid)), nil
+		case "ActiveState":
+			return []byte(f.active[args[4]]), nil
+		}
 		m := f.load
 		if args[2] == "UnitFileState" {
 			m = f.unitFile
@@ -96,6 +125,14 @@ func newDSWorldAt(root string) *dsWorld {
 	w := &dsWorld{root: root, fake: &dsFake{active: map[string]string{}, load: map[string]string{}, unitFile: map[string]string{}},
 		env: map[string]string{"PKEXEC_UID": itoaS(os.Getuid())}}
 	w.p = DefaultPaths().Under(w.root)
+	w.fake.onRestart = func() error {
+		sum, err := fileSum(w.p.Config())
+		if err != nil {
+			return err
+		}
+		d := desk.ReadAs(w.l.DesktopJSON, w.l.RootUID)
+		return saveLaunch(w.p, w.p.Unit(UnitMain), w.p.Sbin, sum, d.Digest, []string{w.p.Sbin, "-config", w.p.Config()})
+	}
 	w.l = DefaultDesktopLayout().Under(w.root)
 	w.l.RootUID = os.Getuid()
 	os.MkdirAll(w.l.Pkg, 0o755)
@@ -131,8 +168,23 @@ func (w *dsWorld) resum() {
 // installed：这台已经脚本装过 moonsaged（有清单），版本 v。
 func (w *dsWorld) installed(v string) {
 	w.fake.version = v
-	os.MkdirAll(filepath.Dir(w.p.Sbin), 0o755)
-	os.WriteFile(w.p.Sbin, []byte("old"), 0o755)
+	for name, path := range map[string]string{"moonsaged": w.p.Sbin, "moonsage": w.p.Bin, "wstunnel": w.p.Wstunnel()} {
+		b, _ := os.ReadFile(filepath.Join(w.l.Pkg, name))
+		if name == "moonsaged" && v != "0.7.0-abc1234" {
+			b = []byte(v)
+		}
+		writeAtomic(path, b, 0o755)
+	}
+	for name, text := range Units(w.p) {
+		writeAtomic(w.p.Unit(name), []byte(text), 0o644)
+		w.fake.load[name] = "loaded"
+	}
+	writeAtomic(w.p.Unit(BootUnit), []byte(BootUnitText(w.p)), 0o644)
+	writeAtomic(w.p.Config(), []byte("{}\n"), 0o600)
+	w.fake.pid = os.Getpid()
+	if err := w.fake.onRestart(); err != nil {
+		panic(err)
+	}
 	saveManifest(w.p.Manifest(), &Manifest{Schema: 1, Iface: Iface, Version: v, Written: []string{w.p.Config()}})
 }
 
@@ -150,6 +202,7 @@ func (w *dsWorld) serviceUpToDate(gid string) {
 }
 
 func (w *dsWorld) setup(o DesktopOpts) int {
+	o.status = func(context.Context, *Env) (daemonHealth, error) { return daemonHealth{Protection: "off"}, nil }
 	o.Getenv = func(k string) string { return w.env[k] }
 	e := &Env{Paths: w.p, Run: w.fake.run, Out: &w.out}
 	return DesktopSetup(context.Background(), e, w.l, o)
@@ -167,26 +220,16 @@ func (w *dsWorld) installerLog() string {
 
 func myGID() string { return itoaS(os.Getgid()) }
 
-// 装过旧版（ThinkPad）：先写 desktop.json，再照 99 的路数升级（再跑安装脚本，moonsaged 只重启一次）；开机单元只 enable 不起；
+// 装过旧版（ThinkPad）：先写 desktop.json，升级时 moonsaged 只重启一次；开机单元只 enable 不起；
 // 特权服务没装过就装，安装器收到的参数、环境照 E3 第 5 步那条完整命令；清单里先记上 desktop.json、开机单元。
 func TestDesktopSetupUpgrade(t *testing.T) {
 	w := newDSWorld(t)
 	w.installed("0.6.0-61e2735")
-	var order []string
-	w.fake.onInstall = func(args []string) {
-		if _, err := os.Stat(w.l.DesktopJSON); err == nil {
-			order = append(order, "desktop.json 在")
-		}
-		order = append(order, "install "+strings.Join(args, " "))
-	}
 	if code := w.setup(DesktopOpts{}); code != 0 {
 		t.Fatalf("退 %d\n%s", code, w.out.String())
 	}
-	if strings.Join(order, "；") != "desktop.json 在；install " {
-		t.Fatalf("要先写 desktop.json、再跑安装脚本升级（不带参数）：%v", order)
-	}
-	if n := w.fake.ran("systemctl restart"); n != 0 {
-		t.Fatalf("升级由安装脚本重启一次，不另外重启：%v", w.fake.cmds)
+	if w.fake.ran("systemctl restart "+UnitMain) != 1 || !sameDigest(filepath.Join(w.l.Pkg, "moonsaged"), w.p.Sbin) {
+		t.Fatalf("只重启一次，装上新守护进程：%v", w.fake.cmds)
 	}
 	if w.fake.ran("systemctl enable "+BootUnit) != 1 || w.fake.ran("systemctl enable --now") != 0 || w.fake.ran("systemctl start "+BootUnit) != 0 {
 		t.Fatalf("开机单元只 enable 不起：%v", w.fake.cmds)
@@ -338,7 +381,7 @@ func TestReplaceDaemon(t *testing.T) {
 	}
 }
 
-// 装着同号、换了提交的构建（ThinkPad 0.6.0-61e2735 对包里 0.6.0-xxxx）：照升级的路数再跑安装脚本；--check 的 todo 带 moonsaged。
+// 装着同号、换了提交的构建（ThinkPad 0.6.0-61e2735 对包里 0.6.0-xxxx）：更新程序后 --check 不再要求重装。
 func TestDesktopSetupSameNumberNewBuild(t *testing.T) {
 	w := newDSWorld(t)
 	os.WriteFile(filepath.Join(w.l.Pkg, "VERSION"), []byte("0.6.0-bbbbbbb\n"), 0o755)
@@ -347,12 +390,12 @@ func TestDesktopSetupSameNumberNewBuild(t *testing.T) {
 	if code := w.setup(DesktopOpts{}); code != 0 {
 		t.Fatalf("退 %d\n%s", code, w.out.String())
 	}
-	if w.fake.ran("sh "+filepath.Join(w.l.Pkg, "moonsage-install.sh")) != 1 {
+	if w.fake.ran("systemctl restart "+UnitMain) != 1 || !sameDigest(filepath.Join(w.l.Pkg, "moonsaged"), w.p.Sbin) {
 		t.Fatalf("同号新构建要换：%v", w.fake.cmds)
 	}
 	w.out.Reset()
 	w.check()
-	if !strings.Contains(w.out.String(), "todo=moonsaged") {
+	if strings.Contains(w.out.String(), "todo=moonsaged") {
 		t.Fatalf("--check：\n%s", w.out.String())
 	}
 }
@@ -525,6 +568,7 @@ func TestDesktopCheck(t *testing.T) {
 	os.WriteFile(w.l.DesktopJSON, desk.Marshal([]string{"system.slice/moonsage-service.service"}), 0o644)
 	w.fake.load[BootUnit] = "loaded"
 	w.fake.unitFile[BootUnit] = "enabled"
+	recordLaunch(t, w.p, w.p.Unit(UnitMain))
 	if code := w.check(); code != 0 || !strings.Contains(w.out.String(), "todo=\n") || !strings.Contains(w.out.String(), "desktop=yes\n") {
 		t.Fatalf("都好了：%d\n%s", code, w.out.String())
 	}

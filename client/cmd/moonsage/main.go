@@ -47,6 +47,8 @@ func usage(w io.Writer) {
                                  断网保护（macOS、Windows、Linux 电脑版）：上网内核不在时外网断开；改的要管理员（sudo、管理员终端）
   sudo moonsage killswitch off --offline
                                  Linux：moonsaged 不在或不灵时关断网保护（停 moonsaged、写状态、删表、再起回来）
+  sudo moonsage upgrade [--mirror HTTPS基地址 | --file 更新包.app.tar.gz]
+                                 macOS：逐层升级并在失败时换回
   moonsage desktop-setup [--front 配对地址 | --offline] [--panel 面板地址] [--name 设备名] | --check
                                  Linux 电脑版 App 的设置（App 经 pkexec 调；--check 只核不改）
   moonsage logs [-n 50] [-f]     看日志（-f 一直跟着）
@@ -78,6 +80,9 @@ func run(args []string, out, errw io.Writer) int {
 		usage(errw)
 		return 2
 	}
+	if f := platformCmds[args[0]]; f != nil {
+		return f(args[1:], out, errw)
+	}
 	switch args[0] {
 	case "link":
 		return runLink(args[1:], out, errw)
@@ -98,9 +103,6 @@ func run(args []string, out, errw io.Writer) int {
 	case "enroll":
 		return runEnroll(args[1:], out, errw, realEnrollEnv(out))
 	case "install", "wfp-clear": // Windows 才有（platform_windows.go）：放程序、手工撤 WFP 规则
-		if f := platformCmds[args[0]]; f != nil {
-			return f(args[1:], out, errw)
-		}
 		fmt.Fprintln(errw, "moonsage "+args[0]+"：只有 Windows 上有")
 		return 2
 	case "refresh": // 安装脚本升级时用：照新版本重写单元、重启

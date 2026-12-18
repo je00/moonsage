@@ -110,6 +110,10 @@ sudo moonsage-server init
 - **macOS**：`MoonSage_<版本>_aarch64.dmg`（Apple 芯片）或 `MoonSage_<版本>_x64.dmg`（Intel）。首版未公证，核对 `SHA256SUMS`、拖入「应用程序」后先双击打开一次（会被拦下），再到 **「系统设置」→「隐私与安全性」** 点 MoonSage 那条的 **「仍要打开」** 放行（备用命令行：`xattr -dr com.apple.quarantine /Applications/MoonSage.app`）。
 - **Linux 桌面**：`MoonSage_<版本>_amd64.deb` 或 `MoonSage_<版本>_arm64.deb`（支持 Ubuntu 24.04、Debian 13 起），使用 `sudo apt install ./MoonSage_<版本>_<架构>.deb` 安装。
 - **Windows**：`MoonSage_<版本>_x64-setup.exe`。安装包未代码签名，核对 `SHA256SUMS` 后在 SmartScreen 弹框点 **「更多信息」→「仍要运行」**。
+  - **Defender 误报 `wstunnel.exe`（0.7.0 起已知）**：开着实时保护的 Windows 11（2026-12 的特征库）会把随包的 `wstunnel.exe`（开源 WebSocket 隧道 [erebe/wstunnel](https://github.com/erebe/wstunnel)，供 TCP 备用线路用）判为 `HackTool:Win32/Proxy!AMTB` 并隔离，安装停在「放 MoonSage 内网服务的程序没成（退出码 1）」。核对 `SHA256SUMS` 无误后，以管理员身份打开 PowerShell，只放行这一项检测（`6` 是「允许」），再双击安装包选 **「添加/重新安装组件」** 装完：
+    ```powershell
+    Add-MpPreference -ThreatIDDefaultAction_Ids 2147951353 -ThreatIDDefaultAction_Actions 6
+    ```
 
 ### Linux 命令行客户端（amd64 / arm64）
 

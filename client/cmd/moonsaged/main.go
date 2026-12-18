@@ -52,10 +52,15 @@ func main() {
 // serve 是读配置以后的那一段（Z9 方案 D2：Windows 的服务包装和控制台模式都调它），返回退出码。
 // 出错的那一句写进 errw（unix 上是标准错误，launchd、systemd 收；Windows 服务没有控制台，另记事件日志）。
 func serve(ctx context.Context, cfgPath string, guard bool, errw io.Writer) int {
-	c, err := daemon.LoadConfig(cfgPath)
+	c, digest, err := daemon.LoadConfigWithDigest(cfgPath)
 	if err != nil {
 		fmt.Fprintln(errw, err)
 		return 2
+	}
+	if !guard {
+		if err := setup.RecordDaemonLaunch(cfgPath, digest, c.Desktop.Digest); err != nil {
+			fmt.Fprintln(errw, "未记录启动摘要，升级时将重新加载服务：", err)
+		}
 	}
 	if enroll.Pending(c.StateDir) {
 		if guard { // 待登记：还没有档案，不知道内网网段，没有要守的
