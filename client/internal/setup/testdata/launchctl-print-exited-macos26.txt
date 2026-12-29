@@ -1,0 +1,56 @@
+system/io.github.je00.moonsage.update = {
+	active count = 0
+	path = /private/var/db/io.github.je00.moonsage.update.plist
+	type = LaunchDaemon
+	state = not running
+
+	program = /Library/Application Support/moonsage-service/bin/update/worker
+	arguments = {
+		/Library/Application Support/moonsage-service/bin/update/worker
+		--mac-job
+		1798553755595288000
+	}
+
+	stdout path = /Library/Application Support/moonsage-service/bin/update/update.log
+	stderr path = /Library/Application Support/moonsage-service/bin/update/update.log
+	default environment = {
+		PATH => /usr/bin:/bin:/usr/sbin:/sbin
+	}
+
+	environment = {
+		OSLogRateLimit => 64
+		XPC_SERVICE_NAME => io.github.je00.moonsage.update
+	}
+
+	domain = system
+	minimum runtime = 10
+	exit timeout = 5
+	runs = 1
+	last exit code = 0
+
+	resource coalition = {
+		ID = 1141
+		type = resource
+		state = active
+		active count = 1
+		name = io.github.je00.moonsage.update
+	}
+
+	jetsam coalition = {
+		ID = 1142
+		type = jetsam
+		state = active
+		active count = 1
+		name = io.github.je00.moonsage.update
+	}
+
+	spawn type = daemon (3)
+	jetsam priority = 40
+	jetsam memory limit (active) = (unlimited)
+	jetsam memory limit (inactive) = (unlimited)
+	jetsamproperties category = daemon
+	jetsam thread limit = 32
+	cpumon = default
+
+	properties = runatload | inferred program
+}

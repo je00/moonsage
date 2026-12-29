@@ -221,10 +221,16 @@ func macWait(ctx context.Context, e *Env, dir, id string) (int, error) {
 }
 
 // A queued job can already report "last exit code = (never exited)".
+// Only the job's own fields count, indented by one tab. Nested sections
+// repeat the same keys: each coalition has a state that stays active.
 func macJobExited(job string) bool {
 	var stopped, exited bool
 	for _, line := range strings.Split(job, "\n") {
-		key, value, _ := strings.Cut(strings.TrimSpace(line), " = ")
+		field, own := strings.CutPrefix(line, "\t")
+		if !own {
+			continue
+		}
+		key, value, _ := strings.Cut(strings.TrimRight(field, " \t\r"), " = ")
 		switch key {
 		case "state":
 			stopped = value == "not running"

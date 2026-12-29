@@ -94,7 +94,7 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:9080:10.20.0.1:9080 -p SSH_PORT 
 ## 安全、校验与隐私
 
 - **零遥测与本地密钥**：MoonSage **不包含任何遥测、统计或崩溃上报**，配置、密钥与日志仅保存在用户自己的服务器与设备上；设备私钥均在本地生成。
-- **安装包签名现状**：Windows 产物与首个公开版本的 macOS 产物**尚未代码签名或 Apple 公证**，Linux `.deb` / `.tar.gz` 同步提供 `SHA256SUMS` 与 GitHub 构建来源证明。安装前请先核对校验和。
+- **安装包签名现状**：macOS 产物从 0.8.0 起用 Apple Developer ID 签名（Team ID `AFN2B7QTQS`），桌面端 `.dmg` 经过 Apple 公证；Windows 产物与 0.7.0 的 macOS 产物**没有代码签名**。每个 Release 都带 `SHA256SUMS` 与 GitHub 构建来源证明，安装前请先核对校验和。
 - **团队角色**：当前项目的代码作者、代码审查与发布批准均由维护者 **`je00`** 担任。
 
 <details>
@@ -107,9 +107,8 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:9080:10.20.0.1:9080 -p SSH_PORT 
     ```powershell
     Add-MpPreference -ThreatIDDefaultAction_Ids 2147951353 -ThreatIDDefaultAction_Actions 6
     ```
-- **macOS（首版未签名、未公证）**：核对 `SHA256SUMS` 后按以下方式放行（启用 Apple Developer 签名公证后将更新）：
-  - **桌面端 `.dmg`（推荐图形界面）**：打开 `.dmg` 将 `MoonSage` 拖入「应用程序」并双击一次，再进入 **「系统设置」→「隐私与安全性」**，找到 MoonSage 被阻止的提示点击 **「仍要打开」** 并输入密码。
-  - **命令行备用**：桌面端执行 `xattr -dr com.apple.quarantine /Applications/MoonSage.app`；浏览器下载的命令行包在解包前执行 `xattr -d com.apple.quarantine moonsage-macos-*.tar.gz`（终端 `curl` 下载不受隔离标记影响）。
+- **macOS（0.8.0 起已签名、公证）**：从浏览器下载 `.dmg`，把 `MoonSage` 拖入「应用程序」再双击；系统问是否打开从互联网下载的 App 时点「打开」，不用另外放行。浏览器下载的命令行包也能直接运行。
+  - 0.7.0 没有签名和公证，第一次打开会被系统拦下：先核对 `SHA256SUMS`，双击一次，再到 **「系统设置」→「隐私与安全性」** 点 MoonSage 那条的 **「仍要打开」**（命令行：`xattr -dr com.apple.quarantine /Applications/MoonSage.app`；浏览器下载的命令行包在解包前执行 `xattr -d com.apple.quarantine moonsage-macos-*.tar.gz`）。
 
 ### 核对 `SHA256SUMS` 与构建来源证明
 

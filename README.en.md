@@ -94,7 +94,7 @@ Once your first device joins, verify direct access to `http://10.20.0.1:9080` ov
 ## Code signing policy
 
 - **Zero Telemetry & Local Keys**: MoonSage contains **no telemetry, analytics, or crash reporting**. Configuration, keys, and logs remain strictly on your own server and devices, and device private keys are generated locally.
-- **Current Signing Status**: Windows archives/installers and first-release macOS `.dmg`/CLI archives are **not yet code-signed or notarized with an Apple Developer ID**. Linux `.deb` / `.tar.gz` releases ship with `SHA256SUMS` and GitHub build provenance attestations. Always verify checksums before installing.
+- **Current Signing Status**: Since 0.8.0, macOS builds are signed with an Apple Developer ID (Team ID `AFN2B7QTQS`) and the desktop `.dmg` is notarized by Apple. Windows builds and the 0.7.0 macOS builds are **not code-signed**. Every release ships with `SHA256SUMS` and GitHub build provenance attestations. Always verify checksums before installing.
 - **Team Roles**: Author, code reviewer, and release approver roles are all currently held by maintainer **`je00`**.
 
 <details>
@@ -107,9 +107,8 @@ Once your first device joins, verify direct access to `http://10.20.0.1:9080` ov
     ```powershell
     Add-MpPreference -ThreatIDDefaultAction_Ids 2147951353 -ThreatIDDefaultAction_Actions 6
     ```
-- **macOS (first release unsigned & unnotarized)**: Verify `SHA256SUMS`, then allow the app (these steps will be updated once Apple Developer notarization is enabled):
-  - **Desktop `.dmg` (recommended GUI steps)**: Open the `.dmg`, drag `MoonSage` into Applications, try opening it once, then open **System Settings → Privacy & Security**, locate the MoonSage prompt, click **"Open Anyway"**, and authenticate.
-  - **CLI fallback**: For Desktop, run `xattr -dr com.apple.quarantine /Applications/MoonSage.app`. For browser-downloaded CLI archives, run `xattr -d com.apple.quarantine moonsage-macos-*.tar.gz` before extracting (archives downloaded via `curl` in a terminal do not get quarantined).
+- **macOS (signed & notarized since 0.8.0)**: Download the `.dmg` in a browser, drag `MoonSage` into Applications and double-click it; when macOS asks whether to open an app downloaded from the Internet, click **"Open"**. Nothing else needs to be allowed. The command-line archive runs as is after a browser download too.
+  - 0.7.0 is not signed or notarized, so macOS blocks its first launch: verify `SHA256SUMS`, double-click it once, then click **"Open Anyway"** next to the MoonSage message in **System Settings → Privacy & Security** (CLI: `xattr -dr com.apple.quarantine /Applications/MoonSage.app`; for browser-downloaded CLI archives, run `xattr -d com.apple.quarantine moonsage-macos-*.tar.gz` before extracting).
 
 ### Verifying `SHA256SUMS` & Build Attestations
 
