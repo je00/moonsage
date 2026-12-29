@@ -2,8 +2,11 @@
   "schema_version": 1,
   "name": "wstunnel",
   "version": "11.0.0",
-  "archive_url": "https://github.com/erebe/wstunnel/releases/download/v11.0.0/wstunnel_11.0.0_darwin_amd64.tar.gz",
-  "archive_sha256": "4ad8542d373949abcbc8a159c3f97ae8836b11559de70c63fc2cb3ae7bf6241c",
+  "archive_url": "https://github.com/je00/moonsage/releases/download/wstunnel-11.0.0-signed/wstunnel_11.0.0_darwin_amd64_signed.tar.gz",
+  "archive_sha256": "2053f7c107455c724ddde6a0eaf8bfd50b46179af7782f8ffe395912283b2471",
   "binary_name": "wstunnel",
-  "binary_sha256": "07e96317436630be9c8d3aaea50ddc3097357ca775248d926ac5dc2a6d081bf4"
+  "binary_sha256": "504cae8f739cefc90bb7ee1558a1a2a871d25b2257076896f418c3f2c0d650a5",
+  "upstream_archive_url": "https://github.com/erebe/wstunnel/releases/download/v11.0.0/wstunnel_11.0.0_darwin_amd64.tar.gz",
+  "upstream_archive_sha256": "4ad8542d373949abcbc8a159c3f97ae8836b11559de70c63fc2cb3ae7bf6241c",
+  "upstream_binary_sha256": "07e96317436630be9c8d3aaea50ddc3097357ca775248d926ac5dc2a6d081bf4"
 }
