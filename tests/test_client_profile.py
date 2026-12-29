@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from lib import server_kit_client_profile as profile_module
 from lib import server_kit_wstunnel as wstunnel
@@ -209,6 +210,11 @@ class ProfileContentTests(unittest.TestCase):
         self.assertEqual(profile_module.download_name("home-nas"), "moonsage-home-nas.json")
 
 
+def upstream(manifest: dict) -> dict:
+    """清单里上游原样的三个值：macOS 换成我们签过名的那份以后，它们挪在 upstream_* 里。"""
+    return {key: manifest.get(f"upstream_{key}", manifest[key]) for key in ("archive_url", "archive_sha256", "binary_sha256")}
+
+
 class WstunnelLineTests(unittest.TestCase):
     """档案的 TCP 线路照面板给 wstunnel 客户端的连法：前门地址、路径密钥、AWG 通道的目标。"""
 
@@ -247,20 +253,42 @@ class WstunnelLineTests(unittest.TestCase):
                        "024323c9c2dd1ed1c6f38d417d9b2776e2f0083bba507e80d4a8124c8451b164", "wstunnel.exe"),
              "arm64": ("https://github.com/erebe/wstunnel/releases/download/v11.0.0/wstunnel_11.0.0_windows_arm64.tar.gz",
                        "b55f15f235567c2810caa951d23963c844aff8b079b018281d262fa2034e9641", "wstunnel.exe")})
-        self.assertEqual(
-            (darwin["archive_url"], darwin["archive_sha256"], darwin["binary_sha256"]),
-            ("https://github.com/erebe/wstunnel/releases/download/v11.0.0/wstunnel_11.0.0_darwin_arm64.tar.gz",
-             "150e439c8b94859154903d71313b4c0b313ac9ccf99437af42573134e5051dc4",
-             "9ec28e4b382346acbdf4ed016fd6c73a101d9744fbfb1a0a0e2840a35865eacf"))
+        # 首版 Mac 带的就是这两份上游原样的二进制：清单换成签过的以后，档案里这两个值也不能变
+        self.assertEqual(upstream(darwin), {
+            "archive_url": "https://github.com/erebe/wstunnel/releases/download/v11.0.0/wstunnel_11.0.0_darwin_arm64.tar.gz",
+            "archive_sha256": "150e439c8b94859154903d71313b4c0b313ac9ccf99437af42573134e5051dc4",
+            "binary_sha256": "9ec28e4b382346acbdf4ed016fd6c73a101d9744fbfb1a0a0e2840a35865eacf"})
+        self.assertEqual(upstream(intel), {
+            "archive_url": "https://github.com/erebe/wstunnel/releases/download/v11.0.0/wstunnel_11.0.0_darwin_amd64.tar.gz",
+            "archive_sha256": "4ad8542d373949abcbc8a159c3f97ae8836b11559de70c63fc2cb3ae7bf6241c",
+            "binary_sha256": "07e96317436630be9c8d3aaea50ddc3097357ca775248d926ac5dc2a6d081bf4"})
         self.assertEqual(line, {
             "url": "wss://www.example.net:443", "path_prefix": "c" * 32, "remote": "127.0.0.1:443",
             "wstunnel": {"version": amd64["version"], "sha256": {"linux-amd64": amd64["binary_sha256"],
                                                                  "linux-arm64": arm64["binary_sha256"],
-                                                                 "darwin-arm64": darwin["binary_sha256"],
-                                                                 "darwin-amd64": intel["binary_sha256"],
+                                                                 "darwin-arm64": upstream(darwin)["binary_sha256"],
+                                                                 "darwin-amd64": upstream(intel)["binary_sha256"],
                                                                  "windows-amd64": win["amd64"]["binary_sha256"],
                                                                  "windows-arm64": win["arm64"]["binary_sha256"]}},
         })
+
+    def test_signed_macos_binary_keeps_the_upstream_digest(self) -> None:
+        """清单换成签过名的 macOS wstunnel 以后，档案和换之前一字不差：首版 Mac 只认上游那个值，一变就停用 TCP 线路。"""
+        before = wstunnel.client_profile_tcp(self.paths, "www.example.net")
+        with tempfile.TemporaryDirectory() as name:
+            for source in (REPO / "management/binaries").glob("wstunnel-*.json"):
+                value = json.loads(source.read_text(encoding="utf-8"))
+                if "-darwin-" in source.name:
+                    # 照方案页第三节的换法；签过的值是测试值
+                    value |= {f"upstream_{key}": digest for key, digest in upstream(value).items()}
+                    value |= {"archive_url": "https://example.com/signed.tar.gz",
+                              "archive_sha256": "d" * 64, "binary_sha256": "e" * 64}
+                (Path(name) / source.name).write_text(json.dumps(value), encoding="utf-8")
+            with mock.patch.object(wstunnel, "BINARY_MANIFEST_DIR", Path(name)):
+                after = wstunnel.client_profile_tcp(self.paths, "www.example.net")
+        self.assertIsNotNone(before)
+        self.assertEqual(after, before)
+        self.assertNotIn("e" * 64, json.dumps(after))
 
     def test_no_line_when_clients_cannot_use_it(self) -> None:
         cases = {

@@ -5,12 +5,15 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"moonsage/client/internal/ctl"
+	"moonsage/client/internal/daemon"
 	"moonsage/client/internal/hostsfile"
+	"moonsage/client/internal/profile"
 	"moonsage/client/internal/setup"
 	"moonsage/client/internal/wst"
 )
@@ -185,6 +188,37 @@ func TestHostOSReleaseHook(t *testing.T) {
 		e.host(context.Background(), &r)
 		if !strings.Contains(r.b.String(), want) {
 			t.Errorf("%s：要有 %q：\n%s", path, want, r.b.String())
+		}
+	}
+}
+
+// 诊断和 moonsaged 用同一个判法：签过名的 wstunnel 对得上档案里的上游值；两个值都不是照旧报 ✗。
+func TestProfileCheckSignedWstunnel(t *testing.T) {
+	defer func(m map[string]string) { profile.SignedWstunnel = m }(profile.SignedWstunnel)
+	bin := filepath.Join(t.TempDir(), "wstunnel")
+	os.WriteFile(bin, []byte("signed"), 0o755)
+	signed, err := profile.FileSHA256(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := strings.Repeat("a1", 32)
+	p, err := profile.Parse([]byte(strings.Replace(prof, `"sha256":{}`, `"sha256":{"`+runtime.GOOS+"-"+runtime.GOARCH+`":"`+upstream+`"}`, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		table map[string]string
+		want  string
+		bad   int
+	}{
+		{map[string]string{signed: upstream}, "✓ wstunnel 11.0.0 的 sha256 和档案对得上", 0},
+		{nil, "✗ wstunnel 二进制 " + bin + " 的 sha256 和档案里的不一样", 1},
+	} {
+		profile.SignedWstunnel = c.table
+		r := &report{}
+		(&Env{}).profileCheck(r, daemon.Config{Wstunnel: bin}, p, time.Now())
+		if out := r.b.String(); !strings.Contains(out, c.want) || r.bad != c.bad {
+			t.Errorf("要 %q、✗ %d 处，得 %d 处：\n%s", c.want, c.bad, r.bad, out)
 		}
 	}
 }

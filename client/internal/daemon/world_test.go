@@ -210,6 +210,34 @@ func TestWorldEnv(t *testing.T) {
 	}
 }
 
+// 新包里的 wstunnel 签过名，旧服务端、新服务端的档案都给上游值：TCP 线路照用；档案给别的值照旧不用。
+func TestWorldEnvSignedWstunnel(t *testing.T) {
+	defer func(m map[string]string) { profile.SignedWstunnel = m }(profile.SignedWstunnel)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed, err := profile.FileSHA256(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := strings.Repeat("a1", 32)
+	profile.SignedWstunnel = map[string]string{signed: upstream}
+	w, _ := newWorld(t, machine.ExecRelay, true, upstream)
+	if ok, _ := w.Env(); !ok {
+		t.Fatal("二进制是由档案那份上游签出来的，该有 TCP 线路")
+	}
+	w2, _ := newWorld(t, machine.ExecRelay, true, strings.Repeat("c3", 32))
+	if ok, _ := w2.Env(); ok {
+		t.Fatal("两个值都对不上，不该用 TCP 线路")
+	}
+	profile.SignedWstunnel = nil // 首版客户端没有对照表
+	w3, _ := newWorld(t, machine.ExecRelay, true, upstream)
+	if ok, _ := w3.Env(); ok {
+		t.Fatal("没有对照表时不该认签过的")
+	}
+}
+
 func TestWorldMeasure(t *testing.T) {
 	w, f := newWorld(t, machine.ExecRelay, true, "")
 	r := w.Measure(context.Background(), machine.Sched{})

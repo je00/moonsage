@@ -55,7 +55,8 @@ func (w *RealWorld) prof() *profile.Profile { return w.Store.Get() }
 
 func (w *RealWorld) target() net.IP { return net.ParseIP(w.prof().Probe.Target).To4() }
 
-// Env：有没有 TCP 线路——档案里 tcp 不是 null、wstunnel 二进制在、它的 sha256 和档案里本平台那份对得上（档案没给本平台的就不核）。
+// Env：有没有 TCP 线路——档案里 tcp 不是 null、wstunnel 二进制在、它的 sha256 和档案里本平台那份对得上
+// （profile.WstunnelListed：就是那份，或由它签出来的 macOS 那份；档案没给本平台的就不核）。
 func (w *RealWorld) Env() (bool, []string) {
 	p := w.prof()
 	return w.tcpAvail(p), p.EndpointNames()
@@ -85,11 +86,11 @@ func (w *RealWorld) tcpAvail(p *profile.Profile) bool {
 		w.mu.Lock()
 		w.shaCache = c
 		w.mu.Unlock()
-		if sum != want {
+		if !profile.WstunnelListed(want, sum) {
 			w.Log(fmt.Sprintf("wstunnel 二进制的 sha256 和档案里的不一致（%s），不用 TCP 线路", w.WSTBin))
 		}
 	}
-	return c.sum == want
+	return profile.WstunnelListed(want, c.sum)
 }
 
 // RecentRTT 是 maxAge 之内最近一个 ping 回包的往返时间（上报用）；没有（没开 ping、没回、在看字节）给 nil。

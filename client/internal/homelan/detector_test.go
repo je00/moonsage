@@ -50,6 +50,7 @@ func homeSection(t *testing.T, mac any, register string) *profile.Home {
 type fake struct {
 	home     *profile.Home
 	obs      Obs
+	obsErr   error
 	anchor   error // 锚点核对的结果
 	dials    int
 	applied  []map[string]string
@@ -66,8 +67,13 @@ func atHome(mac string) Obs {
 func newFake(t *testing.T, home *profile.Home) *fake {
 	f := &fake{home: home, obs: atHome(homeMAC), now: time.Date(2026, 11, 17, 20, 0, 0, 0, time.UTC)}
 	f.detector = &Detector{
-		Home:    func() (*profile.Home, string) { return f.home, "" },
-		Observe: func() (Obs, error) { return f.obs, nil },
+		Home: func() (*profile.Home, string) { return f.home, "" },
+		Observe: func() (Obs, error) {
+			if f.obsErr != nil {
+				return Obs{}, f.obsErr
+			}
+			return f.obs, nil
+		},
 		Verify: func(_ context.Context, a profile.HomeAnchor, _ time.Duration) error {
 			f.dials++
 			if a.Host != "git.example.net" || a.Address != "192.168.0.101" {
@@ -122,7 +128,7 @@ func TestHomeNeedsTwoAgreeingChecksAndLeavesAtOnce(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 	// 锚点在第二次没核过：不切，从头数
-	f.anchor = &AnchorError{Why: "证书没验过：签发证书的 CA 不在本机信任的根证书里", Err: errors.New("x509")}
+	f.anchor = &AnchorError{Why: "证书没验过：签发证书的 CA 不在本机信任的根证书里", Err: errors.New("x509"), Cert: true}
 	if st, _ = f.step(); st.State != ctl.HomeAway || st.Confirming || len(f.applied) != 2 || !strings.Contains(st.Why, "证书没验过") {
 		t.Fatalf("锚点不对不判在家：%+v", st)
 	}

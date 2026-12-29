@@ -19,8 +19,9 @@ const AnchorTimeout = 5 * time.Second
 
 // AnchorError 是锚点没核过：Why 是给人看的原因（连不上、证书哪里不对），Err 是 Go 的原话。
 type AnchorError struct {
-	Why string
-	Err error
+	Why  string
+	Err  error
+	Cert bool // 证书没验过（CA、名字、过期）：明确不是家里那台；别的（超时、连不上、握手断了）只是这次没核成
 }
 
 func (e *AnchorError) Error() string { return e.Why + "（" + e.Err.Error() + "）" }
@@ -40,7 +41,7 @@ func VerifyAnchor(ctx context.Context, a profile.HomeAnchor, roots *x509.CertPoo
 		return nil
 	}
 	if why := wst.Classify(err); why != "" {
-		return &AnchorError{Why: "证书没验过：" + why, Err: err}
+		return &AnchorError{Why: "证书没验过：" + why, Err: err, Cert: true}
 	}
 	var ne net.Error
 	var oe *net.OpError

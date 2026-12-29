@@ -1,7 +1,8 @@
 # macOS 的 wstunnel「签一次、钉住」（docs/oss-ci-release-方案.md 第三节「macOS 客户端二进制的签名」）：推标签
 # wstunnel-<版本>-signed，照清单取上游 darwin 包、核 sha256、用 Developer ID 签名，打成
 # wstunnel_<版本>_darwin_<架构>_signed.tar.gz 传到这个标签的预发布上（不占 latest）。之后照运行摘要把
-# management/binaries/wstunnel-darwin-*.json 换成签过的值，上游原值挪到 upstream_* 三项。
+# management/binaries/wstunnel-darwin-*.json 换成签过的值，上游原值挪到 upstream_* 三项，
+# 同一提交里在 client/internal/profile/wstunnel.go 的对照表加上这两份。
 # 不用 workflow_dispatch：环境 release 的部署规则按这次运行的 GITHUB_REF 核，从 main 手动触发会被拒。
 name: sign-wstunnel
 

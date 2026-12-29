@@ -1465,7 +1465,7 @@ def client_profile_tcp(paths: Paths, public_host: str) -> dict[str, Any] | None:
     """客户端档案（docs/client/客户端设计.md 7.1）里的 TCP 线路：连法照 client_instructions，只给 AWG 那条通道。
 
     没启用、没有路径密钥、没有开着的 AWG 通道、外面连不进来（不经前门又没对公网放行）时给 None：档案照发，只是没有 TCP 线路。
-    wstunnel 的 sha256 按仓库里 management/binaries 的清单给，客户端拿它核自己带的二进制。
+    wstunnel 的 sha256 按仓库里 management/binaries 的清单给上游原样那份的，客户端拿它核自己带的二进制。
     """
     if not paths.config.is_file():
         return None
@@ -1491,8 +1491,13 @@ def client_profile_tcp(paths: Paths, public_host: str) -> dict[str, Any] | None:
         except (OSError, ValueError):
             continue
         platform = manifest.stem[len("wstunnel-"):]
-        if isinstance(value, dict) and isinstance(value.get("binary_sha256"), str) and isinstance(value.get("version"), str):
-            manifests[platform] = (value["version"], value["binary_sha256"])
+        if not isinstance(value, dict):
+            continue
+        # macOS 换成我们签过名的那份以后，档案照旧给上游值：首版 Mac 包里是上游原样的，只认这个值；
+        # 带签过那份的客户端自己有对照表（client/internal/profile/wstunnel.go）。
+        digest = value.get("upstream_binary_sha256") or value.get("binary_sha256")
+        if isinstance(digest, str) and isinstance(value.get("version"), str):
+            manifests[platform] = (value["version"], digest)
     versions = {version for version, _digest in manifests.values()}
     if len(versions) != 1:
         return None

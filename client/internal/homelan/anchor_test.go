@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"errors"
 	"math/big"
 	"net"
 	"strconv"
@@ -72,23 +73,42 @@ func TestVerifyAnchor(t *testing.T) {
 	if err := VerifyAnchor(ctx, a, pool, time.Second); err != nil {
 		t.Fatalf("证书对、名字对应该核过：%v", err)
 	}
-	// 名字对不上（SNI 用档案里锚点的名字，证书不是它的）
-	if err := VerifyAnchor(ctx, profile.HomeAnchor{Host: "hub.example.net", Address: addr, Port: port}, pool, time.Second); err == nil ||
-		!strings.Contains(err.Error(), "名字") {
-		t.Fatalf("名字对不上不该核过：%v", err)
-	}
-	// 别的 CA 签的（比如同网段别人的机器上一张自签的同名证书）
 	other, _ := testCA(t, "git.example.net")
-	if err := VerifyAnchor(ctx, a, other, time.Second); err == nil || !strings.Contains(err.Error(), "CA") {
-		t.Fatalf("CA 不对不该核过：%v", err)
+	// 临时回环口模拟连接拒绝、握手没回应、握手中途断开。
+	listen := func() net.Listener {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { l.Close() })
+		return l
 	}
-	// 连不上
-	l, _ := net.Listen("tcp", "127.0.0.1:0")
-	_, closed, _ := net.SplitHostPort(l.Addr().String())
-	l.Close()
-	cp, _ := strconv.Atoi(closed)
-	if err := VerifyAnchor(ctx, profile.HomeAnchor{Host: "git.example.net", Address: "127.0.0.1", Port: cp}, pool, time.Second); err == nil ||
-		!strings.Contains(err.Error(), "连不上") {
-		t.Fatalf("连不上应该说连不上：%v", err)
+	silent, reset, closed := listen(), listen(), listen()
+	go func() {
+		if c, err := reset.Accept(); err == nil {
+			c.Read(make([]byte, 1)) // 等客户端开始发握手消息再断开
+			c.Close()
+		}
+	}()
+	closed.Close()
+	for _, c := range []struct {
+		name, host string
+		port       int
+		roots      *x509.CertPool
+		timeout    time.Duration
+		cert       bool
+		want       string
+	}{
+		{"名字不对", "hub.example.net", port, pool, time.Second, true, "名字"},
+		{"CA 不对", a.Host, port, other, time.Second, true, "CA"},
+		{"没人听", a.Host, closed.Addr().(*net.TCPAddr).Port, pool, time.Second, false, "连不上"},
+		{"握手没人回", a.Host, silent.Addr().(*net.TCPAddr).Port, pool, 100 * time.Millisecond, false, "连不上"},
+		{"握手中途断了", a.Host, reset.Addr().(*net.TCPAddr).Port, pool, time.Second, false, "握手没成"},
+	} {
+		err := VerifyAnchor(ctx, profile.HomeAnchor{Host: c.host, Address: addr, Port: c.port}, c.roots, c.timeout)
+		var ae *AnchorError
+		if !errors.As(err, &ae) || ae.Cert != c.cert || !strings.Contains(ae.Why, c.want) {
+			t.Errorf("%s：要 Cert=%v、原因含 %q，得到 %#v", c.name, c.cert, c.want, err)
+		}
 	}
 }

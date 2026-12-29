@@ -19,7 +19,7 @@ import (
 // 时间表（设计 6.7）。
 const (
 	Every        = time.Minute      // 平时多久判一次（MAC 对上登记的才每次复核锚点）
-	Confirm      = 5 * time.Second  // 判成在家一次后，隔多久再判第二次：两次一致才切
+	Confirm      = 5 * time.Second  // 进家确认、在家时瞬时故障复核的最短间隔
 	RetryMAC     = 3 * time.Second  // 邻居表里还没有网关的 MAC：隔多久再看
 	RetryMACMax  = 10               // 最多快看几次，之后照 Every
 	AnswerAnchor = 3 * time.Second  // 用户答「是」时现核锚点最多等多久（控制口一问一答 10 秒，还要留给报网关）
@@ -59,6 +59,7 @@ type Detector struct {
 	applied    bool      // 家里那层交出去了
 	appliedNet map[string]string
 	applyErr   error
+	recheckAt  time.Time // 已在家但没核成时的复核时刻，提前重判不往后推
 	retries    int
 	boostUntil time.Time
 	nextBoost  time.Time
@@ -173,20 +174,67 @@ func (d *Detector) leave() {
 // Step 判一次，按结果切换，返回下次该判的时刻。
 func (d *Detector) Step(ctx context.Context, now time.Time) time.Time {
 	local := d.loadLocal()
-	v := d.judge(ctx, local)
+	v := d.judge(local)
+	prev := d.Status()
+	if prev.State == ctl.HomeIn && (v.soft || v.checkAnchor) && v.changedGateway(prev) {
+		v.soft = false
+		v.why = "默认网关或网关 MAC 变了，重新核对当前网络"
+		// 即使新网关也登记过，旧地址也不能留到新锚点握手结束。
+		if v.checkAnchor {
+			d.transition(v, now)
+		}
+	}
+	if v.checkAnchor {
+		v = d.judgeAnchor(ctx, local, v)
+	}
+	next := d.transition(v, now)
 	home, _ := d.Home()
+	d.mu.Lock()
+	boost, save := d.boostStep(now, home)
+	if !d.boostUntil.IsZero() && d.nextBoost.Before(next) {
+		next = d.nextBoost
+	}
+	d.mu.Unlock()
+
+	if save {
+		d.persist()
+	}
+	if boost && d.Refresh != nil {
+		d.Refresh()
+	}
+	return next
+}
+
+// transition 按这一次的判据切换，返回下次该判的时刻。
+func (d *Detector) transition(v verdict, now time.Time) time.Time {
+	done := d.now()
 	next := now.Add(Every)
 	d.mu.Lock()
-	d.last = v
 	prev := d.status
-	st := ctl.HomeStatus{State: v.state, Why: v.why, Iface: v.obs.Iface, MAC: v.obs.MAC, Checked: now}
+	// 握手期间用户也可能答了「不是家里」。读锁内最新的标记，别沿用判之前的回答。
+	if _, marked := d.local.NotHome[prev.MAC]; d.applied && marked && (v.soft || v.state == ctl.HomeIn) {
+		v = verdict{state: ctl.HomeAway, obs: d.last.obs, net: d.last.net, why: "用户标过这个网络不是家里"}
+	}
+	hold, recovered := d.holdStep(v, done)
+	if hold {
+		// 保留上次核过的网络和 d.last，复核期间仍能答 home no。
+		prev.Checked = done
+		prev.Why = fmt.Sprintf("这次没核成（%s），先当还在家，%s 复核，仍没核成才切回在外", v.why, d.recheckAt.Local().Format("15:04:05"))
+		d.status = prev
+		next = d.recheckAt
+		d.mu.Unlock()
+		d.say("在家直连：" + prev.Why)
+		return next
+	}
+	d.last = v
+	st := ctl.HomeStatus{State: v.state, Why: v.why, Iface: v.obs.Iface, MAC: v.obs.MAC, Checked: done}
 	if v.obs.Gateway.IsValid() {
 		st.Gateway = v.obs.Gateway.String()
 	}
 	if v.net != nil {
 		st.Network, st.Registered = v.net.Name, v.net.MAC()
 	}
-	if r, ok := local.Reported[v.obs.MAC]; ok && v.state == ctl.HomePending {
+	if r, ok := d.local.Reported[v.obs.MAC]; ok && v.state == ctl.HomePending {
 		st.Reported = r.At
 	}
 	if v.retry && d.retries < RetryMACMax {
@@ -230,18 +278,8 @@ func (d *Detector) Step(ctx context.Context, now time.Time) time.Time {
 	} else {
 		st.Since = now
 	}
-	boost, save := d.boostStep(now, home)
-	if !d.boostUntil.IsZero() && d.nextBoost.Before(next) {
-		next = d.nextBoost
-	}
 	d.mu.Unlock()
 
-	if save {
-		d.persist()
-	}
-	if boost && d.Refresh != nil {
-		d.Refresh()
-	}
 	// 先改 hosts 再交出现状：status 说在家（或在外）时，hosts 已经是那个样子了
 	var err error
 	if doApply {
@@ -256,6 +294,9 @@ func (d *Detector) Step(ctx context.Context, now time.Time) time.Time {
 	}
 	d.status = st
 	d.mu.Unlock()
+	if recovered {
+		d.say("在家直连：又核上了，还在家")
+	}
 	switch {
 	case entered:
 		d.say(fmt.Sprintf("判成在家（%s，%s）：%d 个名字改走家里地址（%s）", v.net.Name, v.why, len(apply), names(apply)))
@@ -272,6 +313,22 @@ func (d *Detector) Step(ctx context.Context, now time.Time) time.Time {
 		d.say("在家直连：" + stateText(st.State) + "（" + v.why + "）")
 	}
 	return next
+}
+
+// holdStep 只在已确认在家时容忍瞬时故障。锚点超时本身就要 5 秒，间隔从判完算。
+// Kick 提前重判时，核过就清零，明确离家就撤，仍没核成就按原定时刻复核。调用时持有 d.mu。
+func (d *Detector) holdStep(v verdict, done time.Time) (hold, recovered bool) {
+	if d.applied && v.soft {
+		if d.recheckAt.IsZero() {
+			d.recheckAt = done.Add(Confirm)
+		}
+		if done.Before(d.recheckAt) {
+			return true, false
+		}
+	}
+	recovered = !d.recheckAt.IsZero() && v.state == ctl.HomeIn
+	d.recheckAt = time.Time{}
+	return false, recovered
 }
 
 // boostStep：报完网关后的一段时间里到点就刷档案（refresh）；档案里登记的网关 MAC 已经是报过的那个了，那份就不用再记

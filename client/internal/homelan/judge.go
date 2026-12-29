@@ -11,11 +11,20 @@ import (
 
 // verdict 是判一次的结果（还没过「连续两次」那一关）。
 type verdict struct {
-	state string // ctl.HomeIn 等
-	why   string
-	net   *profile.HomeNetwork // 对上网关和网段的家里网络；没对上是 nil
-	obs   Obs
-	retry bool // 邻居表里还没有网关的 MAC：过几秒再看
+	state       string // ctl.HomeIn 等
+	why         string
+	net         *profile.HomeNetwork // 对上网关和网段的家里网络；没对上是 nil
+	obs         Obs
+	checkAnchor bool // 本机判据都查完了，还要核锚点
+	retry       bool // 邻居表里还没有网关的 MAC：过几秒再看
+	soft        bool // 只是这次没核成（读路由表报错、锚点超时或连不上），没看到离家的证据：在家时先不撤
+}
+
+// changedGateway 也看部分观测结果。比如邻居表读失败，已经读到的新网关 IP 仍然算数。
+func (v verdict) changedGateway(prev *ctl.HomeStatus) bool {
+	return v.obs.Gateway.IsValid() && v.obs.Gateway.String() != prev.Gateway ||
+		v.obs.MAC != "" && v.obs.MAC != prev.MAC ||
+		v.net != nil && v.net.MAC() != prev.MAC
 }
 
 // anchorMemo 是网关 MAC 没登记（或不同）时那次锚点核对的结果：到这个网络时只核一次，别在别人同网段的网络里
@@ -42,8 +51,8 @@ func anchorName(a profile.HomeAnchor) string {
 	return fmt.Sprintf("%s（%s:%d）", a.Host, a.Address, a.Port)
 }
 
-// judge 照顺序判一次：档案里有没有、默认网关和网段、网关 MAC、锚点证书。
-func (d *Detector) judge(ctx context.Context, local Local) verdict {
+// judge 先查本机判据。需要核锚点时留给 Step，换网后要先撤掉旧地址再连新锚点。
+func (d *Detector) judge(local Local) verdict {
 	if d.Off != "" {
 		return verdict{state: ctl.HomeOff, why: d.Off}
 	}
@@ -59,7 +68,7 @@ func (d *Detector) judge(ctx context.Context, local Local) verdict {
 	}
 	o, err := d.Observe()
 	if err != nil {
-		return verdict{state: ctl.HomeAway, why: "读不了默认网关：" + err.Error(), obs: o}
+		return verdict{state: ctl.HomeAway, why: "读不了默认网关：" + err.Error(), obs: o, soft: true}
 	}
 	if !o.Gateway.IsValid() {
 		return verdict{state: ctl.HomeAway, why: "没有默认路由（没联网？）", obs: o}
@@ -97,10 +106,18 @@ func (d *Detector) judge(ctx context.Context, local Local) verdict {
 		v.why = fmt.Sprintf("标过这个网络（网关 MAC %s）不是家里，不判在家（改主意用 moonsage home yes）", o.MAC)
 		return v
 	}
+	v.checkAnchor = true
+	return v
+}
+
+func (d *Detector) judgeAnchor(ctx context.Context, local Local, v verdict) verdict {
+	n, o := v.net, v.obs
 	reg := n.MAC()
 	if reg == o.MAC {
 		if err := d.Verify(ctx, n.Anchor, AnchorTimeout); err != nil {
 			v.why = "网关 MAC 对上了，但锚点 " + anchorName(n.Anchor) + anchorWhy(err)
+			var ae *AnchorError
+			v.soft = !errors.As(err, &ae) || !ae.Cert
 			return v
 		}
 		v.state = ctl.HomeIn

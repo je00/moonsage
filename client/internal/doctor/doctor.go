@@ -391,7 +391,7 @@ func (e *Env) profileCheck(r *report, cfg daemon.Config, p *profile.Profile, now
 		r.no("wstunnel 二进制 %s 不在：%v", cfg.Wstunnel, err)
 	case want == "":
 		r.hm("档案没给 %s-%s 的 wstunnel sha256，没核（版本 %s）", runtime.GOOS, runtime.GOARCH, p.TCP.Wstunnel.Version)
-	case sum != want:
+	case !profile.WstunnelListed(want, sum):
 		r.no("wstunnel 二进制 %s 的 sha256 和档案里的不一样：TCP 线路不会用它", cfg.Wstunnel)
 	default:
 		r.ok("wstunnel %s 的 sha256 和档案对得上（%s）", p.TCP.Wstunnel.Version, cfg.Wstunnel)

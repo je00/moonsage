@@ -1,17 +1,30 @@
 package homelan
 
 import (
-	"context"
-	"os/exec"
-	"time"
+	"fmt"
+	"net"
+	"net/netip"
+	"syscall"
+
+	"golang.org/x/net/route"
 )
 
-// Observe 读默认网关（route -n get default）、网关在邻居表里的 MAC（arp -n）、那张网卡上的 IPv4 地址。不发包。
+// Observe 在进程内读一次内核的 IPv4 路由表（sysctl NET_RT_DUMP，邻居表项也在里面），取默认网关、它的 MAC 和
+// 那张网卡上的 IPv4 地址。不起外部命令，不发包。
 func Observe() (Obs, error) {
-	run := func(name string, args ...string) ([]byte, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		return exec.CommandContext(ctx, name, args...).CombinedOutput()
+	rib, err := route.FetchRIB(syscall.AF_INET, route.RIBTypeRoute, 0)
+	if err != nil {
+		return Obs{}, fmt.Errorf("读不了路由表：%w", err)
 	}
-	return observeWith(run, ifaceIPv4)
+	return observeRIB(rib, func(index int) (string, []netip.Addr, error) {
+		ifc, err := net.InterfaceByIndex(index)
+		if err != nil {
+			return "", nil, err
+		}
+		addrs, err := ifc.Addrs()
+		if err != nil {
+			return "", nil, err
+		}
+		return ifc.Name, ipv4Addrs(addrs), nil
+	})
 }

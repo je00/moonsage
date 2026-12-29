@@ -30,6 +30,10 @@ func ifaceIPv4(name string) []netip.Addr {
 		return nil
 	}
 	addrs, _ := ifc.Addrs()
+	return ipv4Addrs(addrs)
+}
+
+func ipv4Addrs(addrs []net.Addr) []netip.Addr {
 	var out []netip.Addr
 	for _, a := range addrs {
 		if n, ok := a.(*net.IPNet); ok {

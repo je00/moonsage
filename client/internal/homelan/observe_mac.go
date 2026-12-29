@@ -1,63 +1,158 @@
 package homelan
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/binary"
-	"errors"
+	"fmt"
+	"net"
 	"net/netip"
-	"strings"
-
-	"moonsage/client/internal/macnet"
 )
 
-// macOS 上读默认网关、网关 MAC、盯网络变化（电脑版 Z8）：`route -n get default`、`arp -n <网关>`、路由套接字。
-// 解析放在这里（不挑平台，测试在哪都跑）；真去读、真去盯在 observe_darwin.go、watch_darwin.go。
+// macOS 的 NET_RT_DUMP 是一串 rt_msghdr（92 字节头）+ 按 rtm_addrs 位序排的 sockaddr。
+// 只在 observe_darwin.go 取字节，这里的解析在三端都能测。
+const (
+	rtmVersion, rtmGet = 5, 0x4
+	rtMsghdrLen        = 92
+	afInet, afLink     = 2, 18
 
-// parseRouteGetDefault 从 `route -n get default` 里取 interface、gateway（macnet.ParseRouteGet）。网关不是 IPv4 地址
-// （link#5 这类直连的默认路由）当没有网关。开着 Clash 的虚拟网卡（auto-route）时，它加的是几段拆开的路由，默认路由还是
-// 物理网卡那条，这里读到的就是它。
-func parseRouteGetDefault(out []byte) (iface string, gw netip.Addr) {
-	r := macnet.ParseRouteGet(out)
-	if a, err := netip.ParseAddr(r.Gateway); err == nil && a.Is4() {
-		gw = a
-	}
-	return r.Iface, gw
+	rtaDst, rtaGateway, rtaNetmask = 0, 1, 2
+
+	rtfUp                   = 0x1
+	rtfReject, rtfBlackhole = 0x8, 0x1000
+	rtfLLInfo               = 0x400
+	rtfIfscope              = 0x1000000
+	rtfCondemned, rtfDead   = 0x2000000, 0x20000000
+	unusable                = rtfReject | rtfBlackhole | rtfCondemned | rtfDead
+)
+
+type ribEntry struct {
+	index int
+	flags uint32
+	addrs [8][]byte // RTAX_*；没有的是 nil，长度 0 的 sockaddr 是空切片
 }
 
-// parseArpN 解析 `arp -n <ip>`：「? (192.168.0.1) at 0:11:22:33:44:5 on en0 ifscope [ethernet]」。地址、网卡都要对上；
-// (incomplete)、no entry 当没有。MAC 过 NormalizeMAC（macOS 省掉每段开头的 0）。
-func parseArpN(out []byte, ip netip.Addr, iface string) string {
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	for sc.Scan() {
-		f := strings.Fields(sc.Text())
-		if len(f) < 6 || f[1] != "("+ip.String()+")" || f[2] != "at" || f[4] != "on" || f[5] != iface {
+// walkRIB 逐条读；一条的长度对不上就是整段读坏了，返回错误（上层当瞬时故障）。版本、类型不认得的跳过。
+func walkRIB(b []byte, fn func(ribEntry)) error {
+	for off := 0; off < len(b); {
+		m := b[off:]
+		if len(m) < 4 {
+			return fmt.Errorf("路由表第 %d 字节起只剩 %d 字节", off, len(m))
+		}
+		n := int(binary.LittleEndian.Uint16(m))
+		if n < 4 || n > len(m) {
+			return fmt.Errorf("路由表第 %d 字节起的消息长度 %d 不对", off, n)
+		}
+		m, off = m[:n], off+n
+		if m[2] != rtmVersion || m[3] != rtmGet {
 			continue
 		}
-		if mac, err := NormalizeMAC(f[3]); err == nil {
-			return mac
+		if n < rtMsghdrLen {
+			return fmt.Errorf("路由表里一条 RTM_GET 消息的头只有 %d 字节", n)
 		}
+		e := ribEntry{index: int(binary.LittleEndian.Uint16(m[4:])), flags: binary.LittleEndian.Uint32(m[8:])}
+		mask, sa := binary.LittleEndian.Uint32(m[12:]), m[rtMsghdrLen:]
+		for i := range e.addrs {
+			if mask&(1<<i) == 0 {
+				continue
+			}
+			if len(sa) == 0 {
+				return fmt.Errorf("路由表里一条消息缺第 %d 个地址", i)
+			}
+			size := int(sa[0])
+			padded := max(4, (size+3)&^3) // Darwin 按 4 字节对齐，空掩码也占 4 字节
+			if padded > len(sa) {
+				return fmt.Errorf("路由表里一条消息的第 %d 个地址超出消息", i)
+			}
+			e.addrs[i], sa = sa[:size], sa[padded:]
+		}
+		fn(e)
 	}
-	return ""
+	return nil
 }
 
-// observeWith 是 macOS 上的 Observe：命令、网卡上的地址由调用方给（测试换成假的）。不发包。
-func observeWith(run func(name string, args ...string) ([]byte, error), addrs func(iface string) []netip.Addr) (Obs, error) {
-	var o Obs
-	out, err := run("route", "-n", "get", "default")
-	if err != nil {
-		if bytes.Contains(out, []byte("not in table")) {
-			return o, nil // 没有默认路由（没联网）
-		}
-		return o, errors.New("读不了默认路由：" + strings.TrimSpace(string(out)) + " " + err.Error())
+func inet4(sa []byte) (netip.Addr, bool) {
+	if len(sa) < 8 || sa[1] != afInet {
+		return netip.Addr{}, false
 	}
-	o.Iface, o.Gateway = parseRouteGetDefault(out)
-	if !o.Gateway.IsValid() {
+	return netip.AddrFrom4([4]byte(sa[4:8])), true
+}
+
+// zeroMask：0.0.0.0/0 的掩码是长度 0 的 sockaddr（或地址部分全 0）；nil 是没给掩码（主机路由）。
+func zeroMask(sa []byte) bool {
+	if sa == nil {
+		return false
+	}
+	for i := 4; i < len(sa); i++ {
+		if sa[i] != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// defaultRoute 找没绑网卡（非 ifscope）的 0.0.0.0/0。Clash 的拆段路由目的也可能是 0，必须看掩码。
+// 网关是 link# 时 gw 无效；没有这条时 index 是 0。
+func defaultRoute(rib []byte) (index int, gw netip.Addr, err error) {
+	err = walkRIB(rib, func(e ribEntry) {
+		dst, ok := inet4(e.addrs[rtaDst])
+		if index != 0 || !ok || !dst.IsUnspecified() || !zeroMask(e.addrs[rtaNetmask]) ||
+			e.flags&rtfUp == 0 || e.flags&(rtfHost|rtfIfscope|unusable) != 0 {
+			return
+		}
+		index = e.index
+		if a, ok := inet4(e.addrs[rtaGateway]); ok && !a.IsUnspecified() && e.flags&rtfGateway != 0 {
+			gw = a
+		}
+	})
+	return index, gw, err
+}
+
+// arpMAC 在邻居表里找 ip 在网卡 index 上的 MAC；没有、没解析出来（sdl_alen 是 0）返回 nil。
+func arpMAC(rib []byte, ip netip.Addr, index int) (mac []byte, err error) {
+	err = walkRIB(rib, func(e ribEntry) {
+		dst, ok := inet4(e.addrs[rtaDst])
+		if mac != nil || !ok || dst != ip || e.index != index || e.flags&rtfLLInfo == 0 {
+			return
+		}
+		// sockaddr_dl：[4]类型 [5]名字长 [6]地址长 [7]选择符长 [8:]名字+地址
+		sdl := e.addrs[rtaGateway]
+		if len(sdl) < 8 || sdl[1] != afLink || sdl[6] != 6 {
+			return
+		}
+		if o := 8 + int(sdl[5]); o+6 <= len(sdl) && !bytes.Equal(sdl[o:o+6], scrubbedMAC) {
+			mac = sdl[o : o+6]
+		}
+	})
+	return mac, err
+}
+
+// scrubbedMAC 是内核不让这个进程看链路层地址时填的假 MAC（xnu dlil_ifaddr_bytes）：当没有，不能拿去比、拿去登记。
+var scrubbedMAC = []byte{2, 0, 0, 0, 0, 0}
+
+// observeRIB 从一份 IPv4 路由表（NET_RT_DUMP）里取默认网关和网关 MAC。网卡名、网卡上的地址由调用方给。
+func observeRIB(rib []byte, iface func(index int) (string, []netip.Addr, error)) (Obs, error) {
+	var o Obs
+	index, gw, err := defaultRoute(rib)
+	if err != nil || index == 0 {
+		return o, err // 没有默认路由（没联网）时 err 是 nil
+	}
+	o.Gateway = gw
+	name, addrs, err := iface(index)
+	if err != nil {
+		return o, fmt.Errorf("读不了默认路由那张网卡（%d）：%w", index, err)
+	}
+	o.Iface = name
+	if !gw.IsValid() {
 		return o, nil
 	}
-	o.Local = addrs(o.Iface)
-	out, _ = run("arp", "-n", o.Gateway.String()) // 邻居表里没有时 arp 退出码不是 0，照样当没有 MAC
-	o.MAC = parseArpN(out, o.Gateway, o.Iface)
+	o.Local = addrs
+	mac, err := arpMAC(rib, gw, index)
+	if err != nil {
+		return o, err
+	}
+	if m, err := NormalizeMAC(net.HardwareAddr(mac).String()); err == nil {
+		o.MAC = m
+	}
 	return o, nil
 }
 
